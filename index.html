@@ -4,6 +4,11 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
   <title>课时签到与对账</title>
+  <link id="appleIcon" rel="apple-touch-icon">
+  <link id="favIcon" rel="icon" type="image/png">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="default">
+  <meta name="apple-mobile-web-app-title" content="课时签到">
   <style>
     :root {
       --bg: #f5f7fa;
@@ -476,6 +481,100 @@
       let selDate = getLocalToday();
       let toastT = null;
       let pendingAction = null;
+      let appIconDataUrl = '';
+
+      // 离屏 Canvas 动态绘制 512x512 高清蓝白渐变 App 图标并注入 <head>
+      function generateAppIcon() {
+        try {
+          const c = document.createElement('canvas');
+          c.width = 512;
+          c.height = 512;
+          const ctx = c.getContext('2d');
+          if (!ctx) return;
+
+          // 辅助：绘制圆角矩形路径
+          function roundRect(x, y, w, h, r) {
+            ctx.beginPath();
+            ctx.moveTo(x + r, y);
+            ctx.arcTo(x + w, y, x + w, y + h, r);
+            ctx.arcTo(x + w, y + h, x, y + h, r);
+            ctx.arcTo(x, y + h, x, y, r);
+            ctx.arcTo(x, y, x + w, y, r);
+            ctx.closePath();
+          }
+
+          // 1. 蓝色渐变背景
+          const bg = ctx.createLinearGradient(0, 0, 512, 512);
+          bg.addColorStop(0, '#1d4ed8');
+          bg.addColorStop(0.55, '#2563eb');
+          bg.addColorStop(1, '#06b6d4');
+          ctx.fillStyle = bg;
+          ctx.fillRect(0, 0, 512, 512);
+
+          // 2. 白色圆角日历卡片（带柔和阴影）
+          ctx.save();
+          ctx.shadowColor = 'rgba(15, 23, 42, 0.22)';
+          ctx.shadowBlur = 28;
+          ctx.shadowOffsetY = 12;
+          roundRect(96, 86, 320, 274, 42);
+          ctx.fillStyle = '#ffffff';
+          ctx.fill();
+          ctx.restore();
+
+          // 日历顶部微淡装饰条
+          ctx.save();
+          roundRect(96, 86, 320, 70, 42);
+          ctx.clip();
+          ctx.fillStyle = '#eff6ff';
+          ctx.fillRect(96, 86, 320, 70);
+          ctx.restore();
+
+          // 3. 顶部三个深蓝色装订环
+          [166, 256, 346].forEach(function (cx) {
+            // 装订孔
+            ctx.beginPath();
+            ctx.arc(cx, 120, 14, 0, Math.PI * 2);
+            ctx.fillStyle = '#cbd5e1';
+            ctx.fill();
+            // 装订环柱
+            roundRect(cx - 13, 56, 26, 66, 13);
+            const ringG = ctx.createLinearGradient(cx, 56, cx, 122);
+            ringG.addColorStop(0, '#475569');
+            ringG.addColorStop(1, '#1e293b');
+            ctx.fillStyle = ringG;
+            ctx.fill();
+          });
+
+          // 4. 醒目的蓝青渐变对勾图案
+          ctx.save();
+          ctx.beginPath();
+          ctx.moveTo(176, 246);
+          ctx.lineTo(234, 302);
+          ctx.lineTo(344, 192);
+          const chkG = ctx.createLinearGradient(176, 302, 344, 192);
+          chkG.addColorStop(0, '#2563eb');
+          chkG.addColorStop(1, '#06b6d4');
+          ctx.strokeStyle = chkG;
+          ctx.lineWidth = 34;
+          ctx.lineCap = 'round';
+          ctx.lineJoin = 'round';
+          ctx.stroke();
+          ctx.restore();
+
+          // 5. 底部清晰的「签到」字样
+          ctx.fillStyle = '#ffffff';
+          ctx.font = '800 84px -apple-system, BlinkMacSystemFont, "PingFang SC", "Microsoft YaHei", sans-serif';
+          ctx.textAlign = 'center';
+          ctx.textBaseline = 'middle';
+          ctx.fillText('签到', 256, 434);
+
+          appIconDataUrl = c.toDataURL('image/png');
+          const appleLink = document.getElementById('appleIcon');
+          const favLink = document.getElementById('favIcon');
+          if (appleLink) appleLink.href = appIconDataUrl;
+          if (favLink) favLink.href = appIconDataUrl;
+        } catch (e) {}
+      }
 
       function saveState(skipCloud) {
         sSet(STORE_KEY, JSON.stringify(state));
@@ -787,6 +886,14 @@
               <div class="grid-2">
                 <button type="button" class="btn btn-outline btn-sm" data-action="export-json">复制 JSON 备份</button>
                 <button type="button" class="btn btn-primary-soft btn-sm" data-action="open-import">导入 JSON 恢复</button>
+              </div>
+            </div>
+
+            <div class="card" style="display:flex;align-items:center;gap:14px;">
+              ${appIconDataUrl ? `<img src="${appIconDataUrl}" alt="内置桌面图标" style="width:56px;height:56px;border-radius:14px;box-shadow:0 4px 12px rgba(37,99,235,0.22);flex-shrink:0;" />` : ''}
+              <div>
+                <div class="sec-title" style="margin-bottom:3px;">内置桌面图标</div>
+                <div class="sec-sub">已直接写入网页代码，用 Safari「添加到主屏幕」时自动生效，无需单独上传图片。</div>
               </div>
             </div>
           </div>`;
@@ -1131,6 +1238,7 @@
       // === 8. 安全初始化 ===
       function init() {
         try {
+          generateAppIcon();
           if (syncCfg.token && syncCfg.gistId) setSyncPill('synced', '已同步 ' + (syncCfg.lastTime || ''));
           render();
         } catch (err) {
@@ -1138,6 +1246,7 @@
         }
       }
 
+      generateAppIcon();
       document.addEventListener('DOMContentLoaded', init);
       init();
     })();
