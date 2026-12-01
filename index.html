@@ -1132,8 +1132,6 @@
           const wasPast = pendingAction.isPast;
           saveState(); closeModal(); render(); toast(wasPast ? '补签成功，剩余课时 -1' : '签到成功，剩余课时 -1');
         }
-          saveState(); closeModal(); render(); toast('签到成功，剩余课时 -1');
-        }
 
         if (act === 'confirm-reschedule' && pendingAction) {
           const newDate = document.getElementById('mNewDate').value;
