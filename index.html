@@ -193,8 +193,16 @@
     .btn-block { width: 100%; }
     .btn-primary { background: var(--primary); color: #fff; }
     .btn-primary-soft { background: var(--primary-bg); color: var(--primary); }
+    .btn-orange { background: var(--orange); color: #fff; }
     .btn-orange-soft { background: var(--orange-bg); color: var(--orange); }
     .btn-gray-soft { background: var(--gray-bg); color: #475569; }
+    .btn-locked {
+      background: #f1f5f9;
+      color: #94a3b8;
+      border: 1px dashed #cbd5e1;
+      cursor: not-allowed;
+      pointer-events: none;
+    }
     .btn-red { background: var(--red); color: #fff; }
     .btn-red-soft { background: var(--red-bg); color: var(--red); }
     .btn-outline { background: #fff; color: var(--text); border: 1px solid var(--border); }
@@ -696,8 +704,10 @@
       function cardHtml(item, today) {
         const isPend = item.type === 'auto_pending' || item.type === 'rescheduled_pending';
         const isMuted = item.type === 'leave' || item.type === 'rescheduled_out';
-        const isToday = item.date === today;
-        const isOverdue = isPend && diffDays(item.date, today) < 0;
+        const dayDiff = diffDays(item.date, today);
+        const isToday = dayDiff === 0;
+        const isFuture = isPend && dayDiff > 0;
+        const isOverdue = isPend && dayDiff < 0;
         const rel = relInfo(item.date, today, isPend);
 
         let bCls = 'b-blue', bTxt = '固定课';
@@ -706,10 +716,21 @@
         else if (item.type === 'rescheduled_out') { bCls = 'b-gray'; bTxt = '已改期'; }
         else if (item.type === 'leave') { bCls = 'b-gray'; bTxt = '已请假'; }
 
-        // 主课表与月历卡片不显示任何撤销按钮
+        // 锁未来、放当天、留补签；主课表与月历卡片不显示任何撤销按钮
+        let checkinBtn = '';
+        if (isPend) {
+          if (isFuture) {
+            checkinBtn = `<button type="button" class="btn btn-locked btn-sm" disabled>未到上课日</button>`;
+          } else if (isOverdue) {
+            checkinBtn = `<button type="button" class="btn btn-orange btn-sm" data-action="checkin" data-id="${item.id}" data-date="${item.date}" data-auto="${item.isAuto ? '1' : '0'}">补签</button>`;
+          } else {
+            checkinBtn = `<button type="button" class="btn btn-primary btn-sm" data-action="checkin" data-id="${item.id}" data-date="${item.date}" data-auto="${item.isAuto ? '1' : '0'}">签到</button>`;
+          }
+        }
+
         const actHtml = isPend ? `
           <div class="actions">
-            <button type="button" class="btn btn-primary-soft btn-sm" data-action="checkin" data-id="${item.id}" data-date="${item.date}" data-auto="${item.isAuto ? '1' : '0'}">签到</button>
+            ${checkinBtn}
             <button type="button" class="btn btn-orange-soft btn-sm" data-action="reschedule" data-id="${item.id}" data-date="${item.date}" data-auto="${item.isAuto ? '1' : '0'}">改期</button>
             <button type="button" class="btn btn-gray-soft btn-sm" data-action="leave" data-id="${item.id}" data-date="${item.date}" data-auto="${item.isAuto ? '1' : '0'}">请假</button>
           </div>` : '';
@@ -911,16 +932,18 @@
 
       function openCheckinModal(id, date, isAuto) {
         const d = compute();
-        const isFuture = diffDays(date, d.today) > 0;
+        const dayDiff = diffDays(date, d.today);
+        if (dayDiff > 0) return toast('未到上课日，暂不可提前签到');
+        const isPast = dayDiff < 0;
         let cType = '固定课', initNote = '';
         if (!isAuto) {
           const r = state.records.find(function (x) { return x.id === id; });
           if (r) { cType = '调课'; initNote = r.note || ''; }
         }
-        pendingAction = { type: 'checkin', id, date, isAuto };
+        pendingAction = { type: 'checkin', id, date, isAuto, isPast };
         openModal(`
-          <div class="modal-head"><div class="modal-title">确认签到</div><button type="button" class="modal-x" data-action="close-modal">×</button></div>
-          ${isFuture ? '<div class="warn-box">⚠️ 提前签到提醒：该课程日期晚于今天（' + d.today + '），请确认是否误触！</div>' : ''}
+          <div class="modal-head"><div class="modal-title">${isPast ? '补签确认' : '确认签到'}</div><button type="button" class="modal-x" data-action="close-modal">×</button></div>
+          ${isPast ? '<div class="warn-box">补签提示：该课程日期（' + date + '）早于今天，确认补签后将扣除 1 节课时。</div>' : ''}
           <div class="info-box">
             <div class="info-row"><span class="info-k">上课日期</span><span class="info-v">${date}（${WD_NAMES[wdOf(date)]}）</span></div>
             <div class="info-row"><span class="info-k">课程类型</span><span class="info-v">${cType}</span></div>
@@ -932,7 +955,7 @@
           </div>
           <div class="grid-2">
             <button type="button" class="btn btn-gray-soft" data-action="close-modal">取消</button>
-            <button type="button" class="btn btn-primary" data-action="confirm-checkin">确认签到</button>
+            <button type="button" class="btn ${isPast ? 'btn-orange' : 'btn-primary'}" data-action="confirm-checkin">${isPast ? '确认补签' : '确认签到'}</button>
           </div>`);
       }
 
@@ -1094,13 +1117,21 @@
         if (act === 'open-sync') return openSyncModal();
 
         if (act === 'confirm-checkin' && pendingAction) {
+          if (diffDays(pendingAction.date, getLocalToday()) > 0) {
+            closeModal();
+            return toast('未到上课日，不可提前签到');
+          }
           const note = (document.getElementById('mNote').value || '').trim();
+          const defaultNote = pendingAction.isPast ? '补签已上课' : '正常上课';
           if (!pendingAction.isAuto) {
             const r = state.records.find(function (x) { return x.id === pendingAction.id; });
             if (r) { r.type = 'attended'; r.delta = -1; r.note = note || r.note || '调课已上'; r.createdAt = Date.now(); }
           } else {
-            state.records.push({ id: gid(), date: pendingAction.date, type: 'attended', delta: -1, note: note || '正常上课', createdAt: Date.now() });
+            state.records.push({ id: gid(), date: pendingAction.date, type: 'attended', delta: -1, note: note || defaultNote, createdAt: Date.now() });
           }
+          const wasPast = pendingAction.isPast;
+          saveState(); closeModal(); render(); toast(wasPast ? '补签成功，剩余课时 -1' : '签到成功，剩余课时 -1');
+        }
           saveState(); closeModal(); render(); toast('签到成功，剩余课时 -1');
         }
 
