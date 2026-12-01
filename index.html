@@ -898,7 +898,7 @@
 
             <div class="card">
               <div class="sec-title" style="margin-bottom:6px;">GitHub Gist 云端同步</div>
-              <div class="sec-sub" style="margin-bottom:10px;">${syncCfg.token && syncCfg.gistId ? '已绑定自动同步（最近：' + (syncCfg.lastTime || '刚刚') + '）' : '未绑定 · 绑定后换手机不丢数据'}</div>
+              <div class="sec-sub" style="margin-bottom:10px;">${syncCfg.token && syncCfg.gistId ? '已开启双向自动同步（打开/切回自动拉取 · 最近：' + (syncCfg.lastTime || '刚刚') + '）' : '未绑定 · 绑定后多人共用与换手机不丢数据'}</div>
               <button type="button" class="btn btn-primary btn-block" data-action="open-sync">打开云端同步设置</button>
             </div>
 
@@ -1019,6 +1019,9 @@
       }
 
       // === 6. GitHub Gist 云端同步 ===
+      let isSyncing = false;
+      let lastAutoPullAt = 0;
+
       function setSyncPill(status, txt) {
         const pill = document.getElementById('syncPill');
         const label = document.getElementById('syncText');
@@ -1027,7 +1030,7 @@
       }
 
       async function ghApi(path, opts, tok) {
-        const res = await fetch('https://api.github.com' + path, Object.assign({}, opts, {
+        const res = await fetch('https://api.github.com' + path, Object.assign({ cache: 'no-store' }, opts, {
           headers: { 'Authorization': 'token ' + (tok || syncCfg.token), 'Accept': 'application/vnd.github.v3+json', 'Content-Type': 'application/json' }
         }));
         if (!res.ok) throw new Error(res.status === 401 ? 'Token 无效' : 'GitHub 错误 ' + res.status);
@@ -1036,6 +1039,7 @@
 
       async function cloudPush(silent) {
         if (!syncCfg.token || !syncCfg.gistId) return;
+        isSyncing = true;
         setSyncPill('syncing', '同步中...');
         try {
           await ghApi('/gists/' + syncCfg.gistId, {
@@ -1050,26 +1054,52 @@
         } catch (e) {
           setSyncPill('error', '同步失败');
           if (!silent) toast(e.message);
+        } finally {
+          isSyncing = false;
         }
       }
 
-      async function cloudPull() {
+      async function cloudPull(silent) {
         if (!syncCfg.token || !syncCfg.gistId) return;
-        setSyncPill('syncing', '拉取中...');
+        if (silent && isSyncing) return;
+        isSyncing = true;
+        setSyncPill('syncing', silent ? '刷新中...' : '拉取中...');
         try {
           const g = await ghApi('/gists/' + syncCfg.gistId, { method: 'GET' });
           const p = JSON.parse(g.files[GIST_FILE].content);
           if (typeof p.baseTotal !== 'number' || !Array.isArray(p.records)) throw new Error('数据格式错误');
-          state = p;
-          saveState(true);
-          setSyncPill('synced', '已同步');
-          closeModal();
-          render();
-          toast('已从云端拉取最新记录');
+          const changed = JSON.stringify(p) !== JSON.stringify(state);
+          if (changed) {
+            state = p;
+            saveState(true);
+          }
+          const n = new Date();
+          syncCfg.lastTime = `${String(n.getHours()).padStart(2, '0')}:${String(n.getMinutes()).padStart(2, '0')}`;
+          saveSync();
+          setSyncPill('synced', '已同步 ' + syncCfg.lastTime);
+          if (!silent) {
+            closeModal();
+            render();
+            toast('已从云端拉取最新记录');
+          } else if (changed) {
+            render();
+            toast('已自动同步最新记录');
+          }
         } catch (e) {
-          setSyncPill('error', '拉取失败');
-          toast(e.message);
+          setSyncPill('error', '同步失败');
+          if (!silent) toast(e.message);
+        } finally {
+          isSyncing = false;
         }
+      }
+
+      // 打开或从后台切回前台时静默拉取（5 秒节流避免重复请求）
+      function autoPull() {
+        if (!syncCfg.token || !syncCfg.gistId) return;
+        const now = Date.now();
+        if (now - lastAutoPullAt < 5000) return;
+        lastAutoPullAt = now;
+        cloudPull(true);
       }
 
       function openSyncModal() {
@@ -1257,7 +1287,7 @@
         }
 
         if (act === 'cloud-push') return cloudPush(false);
-        if (act === 'cloud-pull') return cloudPull();
+        if (act === 'cloud-pull') return cloudPull(false);
         if (act === 'do-unbind') {
           syncCfg = { token: '', gistId: '', lastTime: '' };
           saveSync(); setSyncPill('', '仅本地存储'); closeModal(); render(); toast('已解除云端绑定');
@@ -1265,19 +1295,35 @@
       });
 
       // === 8. 安全初始化 ===
+      let inited = false;
       function init() {
+        if (inited) return;
+        inited = true;
         try {
           generateAppIcon();
-          if (syncCfg.token && syncCfg.gistId) setSyncPill('synced', '已同步 ' + (syncCfg.lastTime || ''));
+          if (syncCfg.token && syncCfg.gistId) {
+            setSyncPill('synced', '已同步 ' + (syncCfg.lastTime || ''));
+            autoPull();
+          }
           render();
         } catch (err) {
           document.getElementById('app-main').innerHTML = '<div class="empty">初始化出错：' + esc(err.message) + '</div>';
         }
       }
 
+      // 切回前台或重新唤醒页面时自动拉取云端最新记录
+      document.addEventListener('visibilitychange', function () {
+        if (document.visibilityState === 'visible') autoPull();
+      });
+      window.addEventListener('focus', autoPull);
+      window.addEventListener('pageshow', autoPull);
+
       generateAppIcon();
-      document.addEventListener('DOMContentLoaded', init);
-      init();
+      if (document.readyState === 'loading') {
+        document.addEventListener('DOMContentLoaded', init);
+      } else {
+        init();
+      }
     })();
   </script>
 </body>
