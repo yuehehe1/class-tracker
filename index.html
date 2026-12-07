@@ -761,6 +761,9 @@
           if ((a.time || '') !== (b.time || '')) return (a.time || '99:99').localeCompare(b.time || '99:99');
           return a.isAuto ? -1 : 1;
         });
+
+        const endDate = upcoming.length ? upcoming[upcoming.length - 1].date : (rem === 0 ? '已全部结课' : '未设固定日');
+
         // 课表只聚焦「有用信息」：待补签、今日待上、近7天排课、更远排课（默认折叠）
         const overdueList = upcoming.filter(function (u) { return diffDays(u.date, today) < 0; });
         const todayPending = upcoming.filter(function (u) { return diffDays(u.date, today) === 0; });
@@ -878,6 +881,20 @@
 
         // 2. 今日课程（置顶主卡）或今日已完成横幅
         if (d.todayPending.length > 0) {
+          html += `
+            <div class="sec-head">
+              <div class="sec-title" style="color:var(--primary);">今日待上课</div>
+              <div class="sec-sub">记得按时签到</div>
+            </div>
+            <div class="list">${d.todayPending.map(function (it) { return renderCard(it, d.today, false); }).join('')}</div>`;
+        } else if (d.todayDoneCount > 0) {
+          html += `
+            <div class="done-banner">
+              <span>✅ 今日课程已完成签到（${d.todayDoneCount} 节）</span>
+              <span style="opacity:0.85;">真棒！</span>
+            </div>`;
+        }
+
         // 3. 近 7 天排课（默认展开，一屏看完）
         const weekHtml = d.weekUpcoming.length
           ? d.weekUpcoming.map(function (it) { return renderCard(it, d.today, true); }).join('')
