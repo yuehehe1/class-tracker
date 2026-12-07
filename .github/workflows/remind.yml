@@ -2,16 +2,16 @@ name: 每日课时签到提醒
 
 on:
   schedule:
-    # 每天北京时间 20:00 自动检查（UTC 12:00）
-    # 如需改时间，把 12 改成「北京时间减去8」，例如 21点 填 13
-    - cron: '0 12 * * *'
+    # 每天北京时间 08:00 ~ 23:30（UTC 00:00 ~ 15:30），每30分钟检查一次
+    # 仅在命中「今日未签课程的上课时间窗口」时才会推送，平时完全静默
+    - cron: '0,30 0-15 * * *'
   workflow_dispatch: # 允许随时手动点击测试
 
 jobs:
   check-and-notify:
     runs-on: ubuntu-latest
     steps:
-      - name: 检查今日课表并推送 Bark
+      - name: 检查今日课表并按上课时间推送 Bark
         env:
           GIST_TOKEN: ${{ secrets.GIST_TOKEN }}
           BARK_URLS: ${{ secrets.BARK_URLS }}
@@ -24,17 +24,28 @@ jobs:
             const isManual = process.env.EVENT_NAME === 'workflow_dispatch';
             const GIST_FILE = 'class_tracker_data.json';
             const APP_URL = 'https://yuehehe1.github.io/class-tracker/';
+            const DEFAULT_TIMES = { 1: '22:00', 3: '23:00', 6: '22:00', 0: '13:30' };
 
             if (!token || !barkRaw) {
               console.error('缺少 GIST_TOKEN 或 BARK_URLS 密钥');
               process.exit(1);
             }
 
-            // 1. 获取北京时间今日日期 YYYY-MM-DD
             const bjNow = new Date(Date.now() + 8 * 3600 * 1000);
             const today = bjNow.toISOString().slice(0, 10);
+            const nowMins = bjNow.getUTCHours() * 60 + bjNow.getUTCMinutes();
 
-            // 2. 从 GitHub Gist 拉取最新课表
+            const parseMins = t => {
+              if (!t || !/^\d{2}:\d{2}$/.test(t)) return null;
+              const [h, m] = t.split(':').map(Number);
+              return h * 60 + m;
+            };
+            const formatRange = t => {
+              if (!t || !/^\d{2}:\d{2}$/.test(t)) return '';
+              const [h, m] = t.split(':').map(Number);
+              return `${t}-${String(h + 1).padStart(2, '0')}:${String(m).padStart(2, '0')}`;
+            };
+
             const headers = {
               'Authorization': 'token ' + token,
               'Accept': 'application/vnd.github.v3+json',
@@ -50,8 +61,8 @@ jobs:
             if (!gistRes.ok) throw new Error('读取 Gist 内容失败: ' + gistRes.status);
             const gist = await gistRes.json();
             const state = JSON.parse(gist.files[GIST_FILE].content);
+            const classTimes = Object.assign({}, DEFAULT_TIMES, state.classTimes || {});
 
-            // 3. 按小程序完全一致的逻辑计算待上课程
             const pDate = s => { const [y, m, d] = s.split('-').map(Number); return new Date(Date.UTC(y, m - 1, d)); };
             const fDate = d => d.toISOString().slice(0, 10);
             const addDays = (s, n) => { const d = pDate(s); d.setUTCDate(d.getUTCDate() + n); return fDate(d); };
@@ -68,7 +79,12 @@ jobs:
                 fixedUsed.add(r.date);
               }
               if (r.type === 'rescheduled_pending') {
-                extraPending.push({ date: r.date, type: '调课', note: r.note || '' });
+                extraPending.push({
+                  date: r.date,
+                  time: r.time || classTimes[wdOf(r.date)] || '20:00',
+                  type: '调课',
+                  note: r.note || ''
+                });
               }
             });
 
@@ -81,7 +97,12 @@ jobs:
               let cur = state.startDate || '2026-11-30', guard = 0;
               while (autoPending.length < needAuto && guard < 1800) {
                 if (state.weekdays.includes(wdOf(cur)) && !fixedUsed.has(cur)) {
-                  autoPending.push({ date: cur, type: '固定课', note: '' });
+                  autoPending.push({
+                    date: cur,
+                    time: classTimes[wdOf(cur)] || '20:00',
+                    type: '固定课',
+                    note: ''
+                  });
                 }
                 cur = addDays(cur, 1);
                 guard++;
@@ -91,20 +112,30 @@ jobs:
             const upcoming = extraPending.concat(autoPending);
             const todayPending = upcoming.filter(u => u.date === today);
 
-            // 4. 决定是否推送
+            const dueNow = todayPending.filter(u => {
+              const cm = parseMins(u.time);
+              return cm !== null && nowMins >= cm && nowMins < cm + 30;
+            });
+
             let title = '', body = '';
-            if (todayPending.length > 0) {
-              title = '⏰ 今日课时签到提醒';
-              body = `今天（${today}）有 ${todayPending.length} 节课还未签到，当前剩余 ${rem} 节。点此打开小程序签到~`;
+            if (dueNow.length > 0) {
+              const slots = dueNow.map(u => `${u.type} ${formatRange(u.time) || u.time}`).join('、');
+              title = '⏰ 上课签到提醒';
+              body = `到上课时间啦（${slots}），记得签到哦！当前剩余 ${rem} 节。`;
             } else if (isManual) {
-              title = '✅ 课时提醒测试成功';
-              body = `今天（${today}）暂无待签课程，当前剩余 ${rem} 节。以后有课未签时我才会提醒你哦！`;
+              if (todayPending.length > 0) {
+                const slots = todayPending.map(u => `${u.type} ${formatRange(u.time) || u.time}`).join('、');
+                title = '✅ 课时提醒测试成功';
+                body = `今天有待签课程：${slots}（当前剩余 ${rem} 节），到点后会自动推送提醒~`;
+              } else {
+                title = '✅ 课时提醒测试成功';
+                body = `今天（${today}）暂无待签课程，当前剩余 ${rem} 节。以后到上课点未签时才会提醒你！`;
+              }
             } else {
-              console.log(`今天（${today}）无待签课程，不发送提醒。`);
+              console.log(`当前北京时间 ${bjNow.toISOString().slice(11, 16)}，无到点待签课程，跳过推送。`);
               return;
             }
 
-            // 5. 发送到所有配置的 Bark 设备
             const urls = barkRaw.split(/[\n,，]+/).map(s => s.trim()).filter(Boolean);
             for (const raw of urls) {
               const m = raw.match(/^(https?:\/\/[^/]+\/[^/]+)/);
