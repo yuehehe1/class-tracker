@@ -70,6 +70,7 @@
       font-weight: 600;
       color: var(--sub);
       cursor: pointer;
+      white-space: nowrap;
     }
     .sync-pill.synced { background: var(--green-bg); border-color: #bbf7d0; color: var(--green); }
     .sync-pill.syncing { background: var(--orange-bg); border-color: #fde68a; color: var(--orange); }
@@ -139,18 +140,21 @@
     .card.click { cursor: pointer; }
     .card.click:active { background: #f8fafc; }
     .card-top { display: flex; justify-content: space-between; align-items: flex-start; gap: 8px; }
-    .c-date { font-size: 15px; font-weight: 700; }
+    .card-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+    .card-sub { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-top: 6px; }
+    .c-date { font-size: 15px; font-weight: 700; white-space: nowrap; }
     .card.muted .c-date { color: var(--sub); }
-    .c-wd { font-size: 12px; color: var(--sub); margin-left: 5px; }
+    .c-wd { font-size: 12px; color: var(--sub); white-space: nowrap; }
     .c-time {
-      display: inline-block;
+      display: inline-flex;
+      align-items: center;
       font-size: 11px;
       font-weight: 600;
       color: var(--primary);
       background: var(--primary-bg);
-      padding: 1px 6px;
+      padding: 2px 7px;
       border-radius: 6px;
-      margin-left: 5px;
+      white-space: nowrap;
     }
     .card.muted .c-time { background: var(--gray-bg); color: var(--sub); }
     .time-list { display: flex; flex-direction: column; gap: 8px; margin-top: 12px; padding-top: 10px; border-top: 1px solid #f1f5f9; }
@@ -158,23 +162,26 @@
     .time-row-label { font-size: 13px; font-weight: 600; color: var(--text); }
     .time-input { width: 128px; padding: 7px 10px; text-align: center; }
     .c-rel {
+      display: inline-block;
+      white-space: nowrap;
       font-size: 11px;
-      padding: 2px 6px;
+      padding: 2px 7px;
       border-radius: 6px;
       background: var(--gray-bg);
       color: var(--sub);
-      margin-left: 5px;
       font-weight: 600;
+      line-height: 1.3;
     }
     .c-rel.is-today { background: var(--primary); color: #fff; }
     .c-rel.is-overdue { background: var(--orange-bg); color: var(--orange); }
-    .c-note { font-size: 12px; color: var(--sub); margin-top: 5px; word-break: break-all; }
+    .c-note { font-size: 12px; color: var(--sub); word-break: break-all; }
     .badge {
       font-size: 11px;
       font-weight: 600;
       padding: 3px 8px;
       border-radius: 999px;
       white-space: nowrap;
+      flex-shrink: 0;
     }
     .b-blue { background: var(--primary-bg); color: var(--primary); }
     .b-orange { background: var(--orange-bg); color: var(--orange); }
@@ -202,6 +209,7 @@
       display: inline-flex;
       align-items: center;
       justify-content: center;
+      white-space: nowrap;
     }
     .btn:active { opacity: 0.8; }
     .btn-sm { padding: 7px 10px; font-size: 12px; }
@@ -374,7 +382,6 @@
 </head>
 <body>
   <div class="app">
-    <!-- 顶部状态栏 -->
     <header class="top-bar">
       <div>
         <div class="app-title">课时签到与对账</div>
@@ -386,7 +393,6 @@
       </button>
     </header>
 
-    <!-- 顶部蓝色概览卡片 -->
     <section class="dash-wrap">
       <div class="dash">
         <div class="dash-row">
@@ -407,10 +413,8 @@
       </div>
     </section>
 
-    <!-- 主内容区 -->
     <main id="app-main"></main>
 
-    <!-- 底部 4 个导航 Tab -->
     <nav id="bottom-nav">
       <div class="nav-inner">
         <button type="button" class="nav-item active" data-action="tab" data-id="schedule">
@@ -440,7 +444,6 @@
     (function () {
       'use strict';
 
-      // === 1. 常量与安全存储 ===
       const STORE_KEY = 'ct_state_v4';
       const SYNC_KEY = 'ct_sync_v4';
       const GIST_FILE = 'class_tracker_data.json';
@@ -458,7 +461,6 @@
         try { window.localStorage.setItem(k, v); } catch (e) {}
       }
 
-      // 动态获取用户设备当前本地日期 YYYY-MM-DD（不依赖 UTC）
       function getLocalToday() {
         const d = new Date();
         return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
@@ -481,7 +483,6 @@
       function wdOf(s) { return pDate(s).getUTCDay(); }
       function mdOf(s) { const p = String(s).split('-'); return Number(p[1]) + '月' + Number(p[2]) + '日'; }
 
-      // === 2. 默认状态与数据读写 ===
       function defaultState() {
         return {
           baseTotal: 42,
@@ -532,7 +533,6 @@
         }
       }
 
-      // === 3. 工具函数与桌面图标生成 ===
       function gid() { return 'r_' + Date.now().toString(36) + Math.random().toString(36).slice(2, 5); }
       function esc(s) { return String(s || '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;'); }
 
@@ -609,7 +609,6 @@
         } catch (e) {}
       }
 
-      // === 4. 核心课表推算引擎 ===
       function compute() {
         const today = getLocalToday();
         let done = 0, renew = 0, adj = 0;
@@ -668,7 +667,6 @@
 
         const endDate = upcoming.length ? upcoming[upcoming.length - 1].date : (rem === 0 ? '已全部结课' : '未设固定日');
 
-        // 课表展示：所有历史未签课 + 未来30天内待上课 + 近7天已记录
         const recentRecs = state.records.filter(function (r) {
           return (r.type === 'attended' || r.type === 'leave' || r.type === 'rescheduled_out') && diffDays(r.date, today) >= -7;
         });
@@ -679,7 +677,6 @@
           return (a.createdAt || 0) - (b.createdAt || 0);
         });
 
-        // 按日期索引用于月历
         const byDate = {};
         function pushDay(dt, obj) { if (!byDate[dt]) byDate[dt] = []; byDate[dt].push(obj); }
         state.records.forEach(function (r) {
@@ -690,7 +687,6 @@
         return { today, total, done, rem, adj, endDate, upcoming, scheduleList, byDate };
       }
 
-      // === 5. 页面渲染 ===
       function renderCard(item, today) {
         const isPend = item.type === 'auto_pending' || item.type === 'rescheduled_pending';
         const isMuted = item.type === 'leave' || item.type === 'rescheduled_out';
@@ -729,12 +725,13 @@
         return `
           <div class="card ${isToday ? 'today' : ''} ${isOverdue ? 'overdue' : ''} ${isMuted ? 'muted' : ''}">
             <div class="card-top">
-              <div>
-                <span class="c-date">${item.date}</span>
-                <span class="c-wd">${WD_NAMES[wdOf(item.date)]}</span>
-                ${timeRange ? `<span class="c-time">${timeRange}</span>` : ''}
-                <span class="c-rel ${rel.cls}">${rel.text}</span>
-                ${item.note ? `<div class="c-note">${esc(item.note)}</div>` : ''}
+              <div style="min-width:0;flex:1;">
+                <div class="card-meta">
+                  <span class="c-date">${item.date}</span>
+                  <span class="c-wd">${WD_NAMES[wdOf(item.date)]}</span>
+                  <span class="c-rel ${rel.cls}">${rel.text}</span>
+                </div>
+                ${(timeRange || item.note) ? `<div class="card-sub">${timeRange ? `<span class="c-time">🕒 ${timeRange}</span>` : ''}${item.note ? `<span class="c-note">${esc(item.note)}</span>` : ''}</div>` : ''}
               </div>
               <span class="badge ${bCls}">${bTxt}</span>
             </div>
@@ -811,13 +808,14 @@
           return `
             <div class="card click" data-action="ledger-detail" data-id="${r.id}">
               <div class="card-top">
-                <div>
-                  <span class="c-date">${r.date}</span>
-                  <span class="c-wd">${WD_NAMES[wdOf(r.date)]}</span>
-                  ${tRange ? `<span class="c-time">${tRange}</span>` : ''}
-                  ${r.note ? `<div class="c-note">${esc(r.note)}</div>` : ''}
+                <div style="min-width:0;flex:1;">
+                  <div class="card-meta">
+                    <span class="c-date">${r.date}</span>
+                    <span class="c-wd">${WD_NAMES[wdOf(r.date)]}</span>
+                  </div>
+                  ${(tRange || r.note) ? `<div class="card-sub">${tRange ? `<span class="c-time">🕒 ${tRange}</span>` : ''}${r.note ? `<span class="c-note">${esc(r.note)}</span>` : ''}</div>` : ''}
                 </div>
-                <div style="text-align:right;">
+                <div style="text-align:right;flex-shrink:0;">
                   <span class="badge ${bCls}">${bTxt}</span>
                   <div style="font-size:12px;font-weight:700;color:var(--sub);margin-top:4px;">${deltaTxt}</div>
                 </div>
@@ -915,7 +913,6 @@
         else renderSettings(main);
       }
 
-      // === 6. 弹窗交互 ===
       function openCheckinModal(id, date, isAuto, time) {
         const d = compute();
         const dayDiff = diffDays(date, d.today);
@@ -1012,7 +1009,6 @@
           </div>`);
       }
 
-      // === 7. GitHub Gist 云端同步 ===
       function setSyncPill(cls, txt) {
         const pill = document.getElementById('syncPill');
         pill.className = 'sync-pill' + (cls ? ' ' + cls : '');
@@ -1093,7 +1089,6 @@
           `}`);
       }
 
-      // === 8. 全局事件代理 ===
       document.getElementById('modalMask').addEventListener('click', function (e) {
         if (e.target === this) closeModal();
       });
@@ -1326,7 +1321,6 @@
         }
       });
 
-      // 监听设置页中固定上课时间修改
       document.addEventListener('change', function (e) {
         const el = e.target;
         if (el && el.getAttribute('data-action') === 'set-wd-time') {
@@ -1342,7 +1336,6 @@
         }
       });
 
-      // === 9. 安全初始化 ===
       let inited = false;
       function init() {
         if (inited) return;
