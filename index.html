@@ -142,6 +142,21 @@
     .c-date { font-size: 15px; font-weight: 700; }
     .card.muted .c-date { color: var(--sub); }
     .c-wd { font-size: 12px; color: var(--sub); margin-left: 5px; }
+    .c-time {
+      display: inline-block;
+      font-size: 11px;
+      font-weight: 600;
+      color: var(--primary);
+      background: var(--primary-bg);
+      padding: 1px 6px;
+      border-radius: 6px;
+      margin-left: 5px;
+    }
+    .card.muted .c-time { background: var(--gray-bg); color: var(--sub); }
+    .time-list { display: flex; flex-direction: column; gap: 8px; margin-top: 12px; padding-top: 10px; border-top: 1px solid #f1f5f9; }
+    .time-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+    .time-row-label { font-size: 13px; font-weight: 600; color: var(--text); }
+    .time-input { width: 128px; padding: 7px 10px; text-align: center; }
     .c-rel {
       font-size: 11px;
       padding: 2px 6px;
@@ -395,7 +410,7 @@
     <!-- 主内容区 -->
     <main id="app-main"></main>
 
-    <!-- 底部 4 个导航 Tab（纯内联 SVG 图标） -->
+    <!-- 底部 4 个导航 Tab -->
     <nav id="bottom-nav">
       <div class="nav-inner">
         <button type="button" class="nav-item active" data-action="tab" data-id="schedule">
@@ -411,7 +426,7 @@
           <span>明细</span>
         </button>
         <button type="button" class="nav-item" data-action="tab" data-id="settings">
-          <svg class="nav-svg" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c.26.6.85 1 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
+          <svg class="nav-svg" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l-.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c.26.6.85 1 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
           <span>设置</span>
         </button>
       </div>
@@ -425,213 +440,176 @@
     (function () {
       'use strict';
 
-      // === 1. 常量与动态本地日期（绝不写死、绝不用 toISOString） ===
+      // === 1. 常量与安全存储 ===
       const STORE_KEY = 'ct_state_v4';
       const SYNC_KEY = 'ct_sync_v4';
       const GIST_FILE = 'class_tracker_data.json';
       const BASE_START_DATE = '2026-11-30';
       const WD_NAMES = ['周日', '周一', '周二', '周三', '周四', '周五', '周六'];
       const WD_SHORT = ['日', '一', '二', '三', '四', '五', '六'];
+      const DEFAULT_TIMES = { 1: '22:00', 3: '23:00', 6: '22:00', 0: '13:30' };
       const memStore = {};
 
-      // 动态读取用户手机本地真实日期 YYYY-MM-DD
-      function getLocalToday() {
-        const now = new Date();
-        const y = now.getFullYear();
-        const m = String(now.getMonth() + 1).padStart(2, '0');
-        const d = String(now.getDate()).padStart(2, '0');
-        return `${y}-${m}-${d}`;
-      }
-
-      // 沙盒安全存储（localStorage + 内存兜底）
       function sGet(k) {
-        try { return localStorage.getItem(k); } catch (e) { return memStore[k] || null; }
+        try { return window.localStorage.getItem(k); } catch (e) { return memStore[k] || null; }
       }
       function sSet(k, v) {
         memStore[k] = v;
-        try { localStorage.setItem(k, v); } catch (e) {}
+        try { window.localStorage.setItem(k, v); } catch (e) {}
       }
 
-      // 初始数据：42 节基准、每周一/三/六/日、预置 1 条 2026-11-30 已签到（剩余 41 节）
+      // 动态获取用户设备当前本地日期 YYYY-MM-DD（不依赖 UTC）
+      function getLocalToday() {
+        const d = new Date();
+        return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+      }
+      function pDate(s) {
+        const parts = String(s).split('-').map(Number);
+        return new Date(Date.UTC(parts[0], parts[1] - 1, parts[2]));
+      }
+      function fDate(d) {
+        return `${d.getUTCFullYear()}-${String(d.getUTCMonth() + 1).padStart(2, '0')}-${String(d.getUTCDate()).padStart(2, '0')}`;
+      }
+      function addDays(s, n) {
+        const d = pDate(s);
+        d.setUTCDate(d.getUTCDate() + n);
+        return fDate(d);
+      }
+      function diffDays(a, b) {
+        return Math.round((pDate(a).getTime() - pDate(b).getTime()) / 86400000);
+      }
+      function wdOf(s) { return pDate(s).getUTCDay(); }
+      function mdOf(s) { const p = String(s).split('-'); return Number(p[1]) + '月' + Number(p[2]) + '日'; }
+
+      // === 2. 默认状态与数据读写 ===
       function defaultState() {
         return {
           baseTotal: 42,
           weekdays: [1, 3, 6, 0],
+          classTimes: Object.assign({}, DEFAULT_TIMES),
           startDate: BASE_START_DATE,
           records: [
-            { id: 'init_1', date: BASE_START_DATE, type: 'attended', delta: -1, note: '初始预置已上课', createdAt: 1796025600000 }
+            { id: 'init_1', date: BASE_START_DATE, time: '22:00', type: 'attended', delta: -1, note: '初始预置已上课', createdAt: 1796025600000 }
           ]
         };
+      }
+
+      function normalizeState(p) {
+        if (!p || typeof p.baseTotal !== 'number' || !Array.isArray(p.records)) return null;
+        if (!p.classTimes || typeof p.classTimes !== 'object') {
+          p.classTimes = Object.assign({}, DEFAULT_TIMES);
+        }
+        return p;
       }
 
       function loadState() {
         try {
           const raw = sGet(STORE_KEY);
           if (!raw) return defaultState();
-          const p = JSON.parse(raw);
-          return (typeof p.baseTotal === 'number' && Array.isArray(p.records)) ? p : defaultState();
+          return normalizeState(JSON.parse(raw)) || defaultState();
         } catch (e) { return defaultState(); }
       }
 
       function loadSync() {
-        try {
-          const p = JSON.parse(sGet(SYNC_KEY) || '{}');
-          return { token: p.token || '', gistId: p.gistId || '', lastTime: p.lastTime || '' };
-        } catch (e) { return { token: '', gistId: '', lastTime: '' }; }
+        try { return JSON.parse(sGet(SYNC_KEY) || '{}') || {}; } catch (e) { return {}; }
       }
 
-      const initNow = new Date();
       let state = loadState();
       let syncCfg = loadSync();
       let activeTab = 'schedule';
-      let calY = initNow.getFullYear();
-      let calM = initNow.getMonth(); // 0-based
-      let selDate = getLocalToday();
-      let toastT = null;
       let pendingAction = null;
-      let appIconDataUrl = '';
+      const initToday = getLocalToday();
+      let calY = Number(initToday.slice(0, 4));
+      let calM = Number(initToday.slice(5, 7)) - 1;
+      let selDate = initToday;
+      let toastTimer = null;
 
-      // 离屏 Canvas 动态绘制 512x512 高清蓝白渐变 App 图标并注入 <head>
-      function generateAppIcon() {
-        try {
-          const c = document.createElement('canvas');
-          c.width = 512;
-          c.height = 512;
-          const ctx = c.getContext('2d');
-          if (!ctx) return;
-
-          // 辅助：绘制圆角矩形路径
-          function roundRect(x, y, w, h, r) {
-            ctx.beginPath();
-            ctx.moveTo(x + r, y);
-            ctx.arcTo(x + w, y, x + w, y + h, r);
-            ctx.arcTo(x + w, y + h, x, y + h, r);
-            ctx.arcTo(x, y + h, x, y, r);
-            ctx.arcTo(x, y, x + w, y, r);
-            ctx.closePath();
-          }
-
-          // 1. 蓝色渐变背景
-          const bg = ctx.createLinearGradient(0, 0, 512, 512);
-          bg.addColorStop(0, '#1d4ed8');
-          bg.addColorStop(0.55, '#2563eb');
-          bg.addColorStop(1, '#06b6d4');
-          ctx.fillStyle = bg;
-          ctx.fillRect(0, 0, 512, 512);
-
-          // 2. 白色圆角日历卡片（带柔和阴影）
-          ctx.save();
-          ctx.shadowColor = 'rgba(15, 23, 42, 0.22)';
-          ctx.shadowBlur = 28;
-          ctx.shadowOffsetY = 12;
-          roundRect(96, 86, 320, 274, 42);
-          ctx.fillStyle = '#ffffff';
-          ctx.fill();
-          ctx.restore();
-
-          // 日历顶部微淡装饰条
-          ctx.save();
-          roundRect(96, 86, 320, 70, 42);
-          ctx.clip();
-          ctx.fillStyle = '#eff6ff';
-          ctx.fillRect(96, 86, 320, 70);
-          ctx.restore();
-
-          // 3. 顶部三个深蓝色装订环
-          [166, 256, 346].forEach(function (cx) {
-            // 装订孔
-            ctx.beginPath();
-            ctx.arc(cx, 120, 14, 0, Math.PI * 2);
-            ctx.fillStyle = '#cbd5e1';
-            ctx.fill();
-            // 装订环柱
-            roundRect(cx - 13, 56, 26, 66, 13);
-            const ringG = ctx.createLinearGradient(cx, 56, cx, 122);
-            ringG.addColorStop(0, '#475569');
-            ringG.addColorStop(1, '#1e293b');
-            ctx.fillStyle = ringG;
-            ctx.fill();
-          });
-
-          // 4. 醒目的蓝青渐变对勾图案
-          ctx.save();
-          ctx.beginPath();
-          ctx.moveTo(176, 246);
-          ctx.lineTo(234, 302);
-          ctx.lineTo(344, 192);
-          const chkG = ctx.createLinearGradient(176, 302, 344, 192);
-          chkG.addColorStop(0, '#2563eb');
-          chkG.addColorStop(1, '#06b6d4');
-          ctx.strokeStyle = chkG;
-          ctx.lineWidth = 34;
-          ctx.lineCap = 'round';
-          ctx.lineJoin = 'round';
-          ctx.stroke();
-          ctx.restore();
-
-          // 5. 底部清晰的「签到」字样
-          ctx.fillStyle = '#ffffff';
-          ctx.font = '800 84px -apple-system, BlinkMacSystemFont, "PingFang SC", "Microsoft YaHei", sans-serif';
-          ctx.textAlign = 'center';
-          ctx.textBaseline = 'middle';
-          ctx.fillText('签到', 256, 434);
-
-          appIconDataUrl = c.toDataURL('image/png');
-          const appleLink = document.getElementById('appleIcon');
-          const favLink = document.getElementById('favIcon');
-          if (appleLink) appleLink.href = appIconDataUrl;
-          if (favLink) favLink.href = appIconDataUrl;
-        } catch (e) {}
-      }
-
+      function saveSync() { sSet(SYNC_KEY, JSON.stringify(syncCfg)); }
       function saveState(skipCloud) {
         sSet(STORE_KEY, JSON.stringify(state));
-        if (!skipCloud && syncCfg.token && syncCfg.gistId) cloudPush(true);
+        if (!skipCloud && syncCfg.token && syncCfg.gistId) {
+          pushCloud();
+        }
       }
-      function saveSync() { sSet(SYNC_KEY, JSON.stringify(syncCfg)); }
 
-      // === 2. 日期与辅助工具 ===
-      function pDate(s) { const a = s.split('-').map(Number); return new Date(a[0], a[1] - 1, a[2]); }
-      function fDate(d) { return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; }
-      function addDays(s, n) { const d = pDate(s); d.setDate(d.getDate() + n); return fDate(d); }
-      function diffDays(a, b) { return Math.round((pDate(a) - pDate(b)) / 86400000); }
-      function wdOf(s) { return pDate(s).getDay(); }
-      function mdOf(s) { const a = s.split('-'); return `${Number(a[1])}月${Number(a[2])}日`; }
+      // === 3. 工具函数与桌面图标生成 ===
       function gid() { return 'r_' + Date.now().toString(36) + Math.random().toString(36).slice(2, 5); }
       function esc(s) { return String(s || '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;'); }
+
+      function formatTimeRange(t) {
+        if (!t || !/^\d{2}:\d{2}$/.test(t)) return '';
+        const parts = t.split(':').map(Number);
+        const endH = parts[0] + 1;
+        const endStr = `${String(endH).padStart(2, '0')}:${String(parts[1]).padStart(2, '0')}`;
+        return `${t}-${endStr}`;
+      }
+
+      function getDefaultTimeForDate(dateStr) {
+        const w = wdOf(dateStr);
+        return (state.classTimes && state.classTimes[w]) || DEFAULT_TIMES[w] || '';
+      }
 
       function relInfo(dateStr, todayStr, isPending) {
         const d = diffDays(dateStr, todayStr);
         if (d === 0) return { text: '今天', cls: 'is-today' };
         if (d === 1) return { text: '明天', cls: '' };
         if (d === 2) return { text: '后天', cls: '' };
-        if (d > 2) return { text: `${d}天后`, cls: '' };
-        return isPending
-          ? { text: '已过期/待补签', cls: 'is-overdue' }
-          : { text: `${Math.abs(d)}天前`, cls: '' };
+        if (d === -1) return { text: isPending ? '昨日未签' : '昨天', cls: isPending ? 'is-overdue' : '' };
+        if (d < 0) return { text: isPending ? `逾期${Math.abs(d)}天` : `${Math.abs(d)}天前`, cls: isPending ? 'is-overdue' : '' };
+        return { text: `${d}天后`, cls: '' };
       }
 
       function toast(msg) {
         const el = document.getElementById('toast');
         el.textContent = msg;
         el.classList.add('show');
-        clearTimeout(toastT);
-        toastT = setTimeout(function () { el.classList.remove('show'); }, 2200);
+        clearTimeout(toastTimer);
+        toastTimer = setTimeout(function () { el.classList.remove('show'); }, 2200);
       }
 
-      function copyText(txt) {
-        const ta = document.createElement('textarea');
-        ta.value = txt;
-        ta.style.cssText = 'position:fixed;opacity:0;left:-9999px;';
-        document.body.appendChild(ta);
-        ta.select();
-        let ok = false;
-        try { ok = document.execCommand('copy'); } catch (e) {}
-        document.body.removeChild(ta);
-        return ok;
+      function openModal(html) {
+        document.getElementById('modalBox').innerHTML = html;
+        document.getElementById('modalMask').classList.add('open');
+      }
+      function closeModal() {
+        document.getElementById('modalMask').classList.remove('open');
+        pendingAction = null;
       }
 
-      // === 3. 核心课时与排课计算 ===
+      function generateAppIcon() {
+        try {
+          const c = document.createElement('canvas');
+          c.width = 180; c.height = 180;
+          const ctx = c.getContext('2d');
+          const g = ctx.createLinearGradient(0, 0, 180, 180);
+          g.addColorStop(0, '#2563eb');
+          g.addColorStop(1, '#1d4ed8');
+          ctx.fillStyle = g;
+          ctx.fillRect(0, 0, 180, 180);
+          ctx.fillStyle = '#ffffff';
+          ctx.beginPath();
+          ctx.roundRect(34, 42, 112, 100, 18);
+          ctx.fill();
+          ctx.fillStyle = '#93c5fd';
+          ctx.fillRect(34, 42, 112, 26);
+          ctx.strokeStyle = '#16a34a';
+          ctx.lineWidth = 12;
+          ctx.lineCap = 'round';
+          ctx.lineJoin = 'round';
+          ctx.beginPath();
+          ctx.moveTo(66, 102);
+          ctx.lineTo(84, 120);
+          ctx.lineTo(118, 84);
+          ctx.stroke();
+          const url = c.toDataURL('image/png');
+          const a = document.getElementById('appleIcon');
+          const f = document.getElementById('favIcon');
+          if (a) a.href = url;
+          if (f) f.href = url;
+        } catch (e) {}
+      }
+
+      // === 4. 核心课表推算引擎 ===
       function compute() {
         const today = getLocalToday();
         let done = 0, renew = 0, adj = 0;
@@ -647,7 +625,15 @@
             fixedUsed.add(r.date);
           }
           if (r.type === 'rescheduled_pending') {
-            extraPending.push({ id: r.id, date: r.date, type: 'rescheduled_pending', note: r.note || '', originalDate: r.originalDate || '', isAuto: false });
+            extraPending.push({
+              id: r.id,
+              date: r.date,
+              time: r.time || '',
+              type: 'rescheduled_pending',
+              note: r.note || '',
+              originalDate: r.originalDate || '',
+              isAuto: false
+            });
           }
         });
 
@@ -660,7 +646,14 @@
           let cur = state.startDate || BASE_START_DATE, guard = 0;
           while (autoPending.length < needAuto && guard < 1800) {
             if (state.weekdays.indexOf(wdOf(cur)) !== -1 && !fixedUsed.has(cur)) {
-              autoPending.push({ id: 'auto_' + cur, date: cur, type: 'auto_pending', note: '', isAuto: true });
+              autoPending.push({
+                id: 'auto_' + cur,
+                date: cur,
+                time: getDefaultTimeForDate(cur),
+                type: 'auto_pending',
+                note: '',
+                isAuto: true
+              });
             }
             cur = addDays(cur, 1);
             guard++;
@@ -668,7 +661,9 @@
         }
 
         const upcoming = extraPending.concat(autoPending).sort(function (a, b) {
-          return a.date !== b.date ? a.date.localeCompare(b.date) : (a.isAuto ? -1 : 1);
+          if (a.date !== b.date) return a.date.localeCompare(b.date);
+          if ((a.time || '') !== (b.time || '')) return (a.time || '99:99').localeCompare(b.time || '99:99');
+          return a.isAuto ? -1 : 1;
         });
 
         const endDate = upcoming.length ? upcoming[upcoming.length - 1].date : (rem === 0 ? '已全部结课' : '未设固定日');
@@ -679,29 +674,24 @@
         });
         const nearUpcoming = upcoming.filter(function (u) { return diffDays(u.date, today) <= 30; });
         const scheduleList = recentRecs.concat(nearUpcoming).sort(function (a, b) {
-          return a.date !== b.date ? a.date.localeCompare(b.date) : ((a.createdAt || 0) - (b.createdAt || 0));
+          if (a.date !== b.date) return a.date.localeCompare(b.date);
+          if ((a.time || '') !== (b.time || '')) return (a.time || '99:99').localeCompare(b.time || '99:99');
+          return (a.createdAt || 0) - (b.createdAt || 0);
         });
 
-        // 流水明细（按日期正序计算余额变化）
-        const logRaw = state.records.filter(function (r) {
-          return r.type === 'attended' || r.type === 'leave' || r.type === 'rescheduled_out' || r.type === 'renew';
-        }).sort(function (a, b) {
-          return a.date !== b.date ? a.date.localeCompare(b.date) : ((a.createdAt || 0) - (b.createdAt || 0));
+        // 按日期索引用于月历
+        const byDate = {};
+        function pushDay(dt, obj) { if (!byDate[dt]) byDate[dt] = []; byDate[dt].push(obj); }
+        state.records.forEach(function (r) {
+          if (r.type === 'attended' || r.type === 'leave' || r.type === 'rescheduled_out') pushDay(r.date, r);
         });
+        upcoming.forEach(function (u) { pushDay(u.date, u); });
 
-        let bal = state.baseTotal;
-        const ledgerAsc = logRaw.map(function (r) {
-          const before = bal;
-          if (r.type === 'attended') bal = Math.max(0, bal - 1);
-          else if (r.type === 'renew') bal = Math.max(0, bal + (Number(r.delta) || 0));
-          return Object.assign({}, r, { beforeBal: before, afterBal: bal });
-        });
-
-        return { today, done, renew, adj, total, rem, upcoming, scheduleList, endDate, ledgerAsc, ledgerDesc: ledgerAsc.slice().reverse() };
+        return { today, total, done, rem, adj, endDate, upcoming, scheduleList, byDate };
       }
 
-      // === 4. 页面渲染 ===
-      function cardHtml(item, today) {
+      // === 5. 页面渲染 ===
+      function renderCard(item, today) {
         const isPend = item.type === 'auto_pending' || item.type === 'rescheduled_pending';
         const isMuted = item.type === 'leave' || item.type === 'rescheduled_out';
         const dayDiff = diffDays(item.date, today);
@@ -709,6 +699,8 @@
         const isFuture = isPend && dayDiff > 0;
         const isOverdue = isPend && dayDiff < 0;
         const rel = relInfo(item.date, today, isPend);
+        const rawTime = item.time || (item.type === 'auto_pending' ? getDefaultTimeForDate(item.date) : '');
+        const timeRange = formatTimeRange(rawTime);
 
         let bCls = 'b-blue', bTxt = '固定课';
         if (item.type === 'rescheduled_pending') { bCls = 'b-orange'; bTxt = '调课'; }
@@ -716,23 +708,22 @@
         else if (item.type === 'rescheduled_out') { bCls = 'b-gray'; bTxt = '已改期'; }
         else if (item.type === 'leave') { bCls = 'b-gray'; bTxt = '已请假'; }
 
-        // 锁未来、放当天、留补签；主课表与月历卡片不显示任何撤销按钮
         let checkinBtn = '';
         if (isPend) {
           if (isFuture) {
             checkinBtn = `<button type="button" class="btn btn-locked btn-sm" disabled>未到上课日</button>`;
           } else if (isOverdue) {
-            checkinBtn = `<button type="button" class="btn btn-orange btn-sm" data-action="checkin" data-id="${item.id}" data-date="${item.date}" data-auto="${item.isAuto ? '1' : '0'}">补签</button>`;
+            checkinBtn = `<button type="button" class="btn btn-orange btn-sm" data-action="checkin" data-id="${item.id}" data-date="${item.date}" data-time="${esc(rawTime)}" data-auto="${item.isAuto ? '1' : '0'}">补签</button>`;
           } else {
-            checkinBtn = `<button type="button" class="btn btn-primary btn-sm" data-action="checkin" data-id="${item.id}" data-date="${item.date}" data-auto="${item.isAuto ? '1' : '0'}">签到</button>`;
+            checkinBtn = `<button type="button" class="btn btn-primary btn-sm" data-action="checkin" data-id="${item.id}" data-date="${item.date}" data-time="${esc(rawTime)}" data-auto="${item.isAuto ? '1' : '0'}">签到</button>`;
           }
         }
 
         const actHtml = isPend ? `
           <div class="actions">
             ${checkinBtn}
-            <button type="button" class="btn btn-orange-soft btn-sm" data-action="reschedule" data-id="${item.id}" data-date="${item.date}" data-auto="${item.isAuto ? '1' : '0'}">改期</button>
-            <button type="button" class="btn btn-gray-soft btn-sm" data-action="leave" data-id="${item.id}" data-date="${item.date}" data-auto="${item.isAuto ? '1' : '0'}">请假</button>
+            <button type="button" class="btn btn-orange-soft btn-sm" data-action="reschedule" data-id="${item.id}" data-date="${item.date}" data-time="${esc(rawTime)}" data-auto="${item.isAuto ? '1' : '0'}">改期</button>
+            <button type="button" class="btn btn-gray-soft btn-sm" data-action="leave" data-id="${item.id}" data-date="${item.date}" data-time="${esc(rawTime)}" data-auto="${item.isAuto ? '1' : '0'}">请假</button>
           </div>` : '';
 
         return `
@@ -741,6 +732,7 @@
               <div>
                 <span class="c-date">${item.date}</span>
                 <span class="c-wd">${WD_NAMES[wdOf(item.date)]}</span>
+                ${timeRange ? `<span class="c-time">${timeRange}</span>` : ''}
                 <span class="c-rel ${rel.cls}">${rel.text}</span>
                 ${item.note ? `<div class="c-note">${esc(item.note)}</div>` : ''}
               </div>
@@ -750,118 +742,95 @@
           </div>`;
       }
 
-      function render() {
-        const d = compute();
-        document.getElementById('topDate').textContent = `今日：${d.today} ${WD_NAMES[wdOf(d.today)]}`;
-        document.getElementById('dRem').textContent = d.rem;
-        document.getElementById('dDone').textContent = d.done;
-        document.getElementById('dTot').textContent = d.total;
-        document.getElementById('dAdj').textContent = d.adj;
-        document.getElementById('dEnd').textContent = d.endDate;
-        const wds = state.weekdays.slice().sort(function (a, b) { return (a || 7) - (b || 7); });
-        document.getElementById('dRule').textContent = wds.length ? '每周：' + wds.map(function (w) { return WD_SHORT[w]; }).join('、') : '未设固定日';
-
-        document.querySelectorAll('.nav-item').forEach(function (el) {
-          el.classList.toggle('active', el.getAttribute('data-id') === activeTab);
-        });
-
-        const main = document.getElementById('app-main');
-        if (activeTab === 'schedule') renderSchedule(main, d);
-        else if (activeTab === 'calendar') renderCalendar(main, d);
-        else if (activeTab === 'ledger') renderLedger(main, d);
-        else renderSettings(main, d);
-      }
-
       function renderSchedule(main, d) {
-        const listHtml = d.scheduleList.length
-          ? d.scheduleList.map(function (item) { return cardHtml(item, d.today); }).join('')
-          : '<div class="empty">近30天暂无排课，可在设置中续费或调整固定上课日。</div>';
+        const html = d.scheduleList.length
+          ? d.scheduleList.map(function (it) { return renderCard(it, d.today); }).join('')
+          : '<div class="empty">暂无近期课程安排</div>';
         main.innerHTML = `
           <div class="sec-head">
-            <div class="sec-title">近期课表（含待补签与近30天）</div>
-            <div class="sec-sub">共 ${d.upcoming.length} 节待上</div>
+            <div class="sec-title">近期课表</div>
+            <div class="sec-sub">待上 ${d.upcoming.length} 节</div>
           </div>
-          <div class="list">${listHtml}</div>`;
+          <div class="list">${html}</div>`;
       }
 
       function renderCalendar(main, d) {
-        const map = {};
-        d.upcoming.forEach(function (u) { (map[u.date] = map[u.date] || []).push(u); });
-        state.records.forEach(function (r) {
-          if (r.type === 'attended' || r.type === 'leave' || r.type === 'rescheduled_out') {
-            (map[r.date] = map[r.date] || []).push(r);
-          }
-        });
-
-        const firstWd = new Date(calY, calM, 1).getDay();
-        const days = new Date(calY, calM + 1, 0).getDate();
+        const firstWd = new Date(Date.UTC(calY, calM, 1)).getUTCDay();
+        const daysInM = new Date(Date.UTC(calY, calM + 1, 0)).getUTCDate();
         let cells = '';
         for (let i = 0; i < firstWd; i++) cells += '<div></div>';
-        for (let day = 1; day <= days; day++) {
-          const ds = `${calY}-${String(calM + 1).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
-          const evs = map[ds] || [];
-          const dots = [];
-          evs.forEach(function (e) {
-            if (e.type === 'attended' && dots.indexOf('d-green') < 0) dots.push('d-green');
-            else if ((e.type === 'auto_pending' || e.type === 'rescheduled_pending') && dots.indexOf('d-blue') < 0) dots.push('d-blue');
-            else if ((e.type === 'leave' || e.type === 'rescheduled_out') && dots.indexOf('d-orange') < 0) dots.push('d-orange');
-          });
-          const cls = ds === selDate ? 'is-sel' : (ds === d.today ? 'is-today' : '');
-          cells += `<button type="button" class="cal-cell ${cls}" data-action="cal-sel" data-id="${ds}">
-            <span>${day}</span>
-            <div class="cal-dots">${dots.map(function (c) { return `<span class="cal-dot ${c}"></span>`; }).join('')}</div>
-          </button>`;
+        for (let day = 1; day <= daysInM; day++) {
+          const dt = `${calY}-${String(calM + 1).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
+          const items = d.byDate[dt] || [];
+          let dots = '';
+          if (items.some(function (x) { return x.type === 'attended'; })) dots += '<span class="cal-dot d-green"></span>';
+          if (items.some(function (x) { return x.type === 'auto_pending'; })) dots += '<span class="cal-dot d-blue"></span>';
+          if (items.some(function (x) { return x.type === 'rescheduled_pending'; })) dots += '<span class="cal-dot d-orange"></span>';
+          const cls = (dt === selDate ? 'is-sel ' : '') + (dt === d.today ? 'is-today' : '');
+          cells += `<button type="button" class="cal-cell ${cls}" data-action="cal-sel" data-id="${dt}"><span>${day}</span><div class="cal-dots">${dots}</div></button>`;
         }
 
-        const dayEvs = map[selDate] || [];
+        const selItems = d.byDate[selDate] || [];
+        const selHtml = selItems.length
+          ? selItems.map(function (it) { return renderCard(it, d.today); }).join('')
+          : `<div class="empty">${selDate}（${WD_NAMES[wdOf(selDate)]}）当天无排课</div>`;
+
         main.innerHTML = `
           <div class="cal-box">
             <div class="cal-nav">
               <button type="button" data-action="cal-prev">‹</button>
-              <div style="font-weight:700;">${calY}年 ${calM + 1}月</div>
+              <div class="sec-title">${calY} 年 ${calM + 1} 月</div>
               <button type="button" data-action="cal-next">›</button>
             </div>
             <div class="cal-wds"><div>日</div><div>一</div><div>二</div><div>三</div><div>四</div><div>五</div><div>六</div></div>
             <div class="cal-grid">${cells}</div>
             <div class="cal-legend">
               <span><i class="cal-dot d-green" style="display:inline-block;margin-right:4px;"></i>已签到</span>
-              <span><i class="cal-dot d-blue" style="display:inline-block;margin-right:4px;"></i>待上课</span>
-              <span><i class="cal-dot d-orange" style="display:inline-block;margin-right:4px;"></i>请假/改期</span>
+              <span><i class="cal-dot d-blue" style="display:inline-block;margin-right:4px;"></i>固定课</span>
+              <span><i class="cal-dot d-orange" style="display:inline-block;margin-right:4px;"></i>调课</span>
             </div>
           </div>
-          <div class="sec-head"><div class="sec-title">${selDate} ${WD_NAMES[wdOf(selDate)]}</div></div>
-          <div class="list">${dayEvs.length ? dayEvs.map(function (item) { return cardHtml(item, d.today); }).join('') : '<div class="empty">当天无排课或记录</div>'}</div>`;
+          <div class="sec-head">
+            <div class="sec-title">${selDate} ${WD_NAMES[wdOf(selDate)]}</div>
+            <div class="sec-sub">${selItems.length} 条记录</div>
+          </div>
+          <div class="list">${selHtml}</div>`;
       }
 
-      function renderLedger(main, d) {
-        const rows = d.ledgerDesc.map(function (r) {
-          let t = '已签到', bCls = 'b-green', bTxt = `${r.beforeBal} → ${r.afterBal}`;
-          if (r.type === 'renew') { t = `续费 (+${r.delta}节)`; bCls = 'b-blue'; }
-          else if (r.type === 'leave') { t = '请假（不扣课）'; bCls = 'b-gray'; bTxt = `余 ${r.afterBal}`; }
-          else if (r.type === 'rescheduled_out') { t = '改期（不扣课）'; bCls = 'b-gray'; bTxt = `余 ${r.afterBal}`; }
+      function renderLedger(main) {
+        const list = state.records.filter(function (r) { return r.type !== 'rescheduled_pending'; }).slice().sort(function (a, b) {
+          if (b.date !== a.date) return b.date.localeCompare(a.date);
+          return (b.createdAt || 0) - (a.createdAt || 0);
+        });
+        const html = list.length ? list.map(function (r) {
+          let bCls = 'b-green', bTxt = '已签到', deltaTxt = '-1 节';
+          if (r.type === 'leave') { bCls = 'b-gray'; bTxt = '已请假'; deltaTxt = '顺延'; }
+          else if (r.type === 'rescheduled_out') { bCls = 'b-orange'; bTxt = '已改期'; deltaTxt = '调课'; }
+          else if (r.type === 'renew') { bCls = 'b-blue'; bTxt = '续费加课'; deltaTxt = '+' + (r.delta || 0) + ' 节'; }
+          const tRange = formatTimeRange(r.time || '');
           return `
             <div class="card click" data-action="ledger-detail" data-id="${r.id}">
               <div class="card-top">
                 <div>
-                  <span style="font-weight:700;">${r.date}</span>
+                  <span class="c-date">${r.date}</span>
                   <span class="c-wd">${WD_NAMES[wdOf(r.date)]}</span>
-                  <div class="c-note">${t}${r.note ? ' · ' + esc(r.note) : ''}</div>
+                  ${tRange ? `<span class="c-time">${tRange}</span>` : ''}
+                  ${r.note ? `<div class="c-note">${esc(r.note)}</div>` : ''}
                 </div>
-                <span class="badge ${bCls}">${bTxt}</span>
+                <div style="text-align:right;">
+                  <span class="badge ${bCls}">${bTxt}</span>
+                  <div style="font-size:12px;font-weight:700;color:var(--sub);margin-top:4px;">${deltaTxt}</div>
+                </div>
               </div>
             </div>`;
-        }).join('');
+        }).join('') : '<div class="empty">暂无对账明细</div>';
 
         main.innerHTML = `
-          <div class="card" style="background:#eff6ff;border-color:#bfdbfe;margin-bottom:12px;display:flex;justify-content:space-between;align-items:center;gap:8px;">
-            <div><div style="font-weight:700;">微信对账单</div><div class="sec-sub">生成纯文本发给老师核对</div></div>
-            <button type="button" class="btn btn-primary btn-sm" data-action="copy-bill">一键复制微信对账单</button>
-          </div>
           <div class="sec-head">
-            <div class="sec-title">消课与调课明细</div>
-            <div class="sec-sub">点击记录查看详情</div>
+            <div class="sec-title">课时变动明细</div>
+            <div class="sec-sub">点击条目可查看详情或撤销</div>
           </div>
-          <div class="list">${rows || '<div class="empty">暂无记录</div>'}</div>`;
+          <div class="list">${html}</div>`;
       }
 
       function renderSettings(main) {
@@ -869,6 +838,16 @@
         const wdBtns = order.map(function (w) {
           const on = state.weekdays.indexOf(w) !== -1 ? 'on' : '';
           return `<button type="button" class="wd-btn ${on}" data-action="toggle-wd" data-id="${w}">周${WD_SHORT[w]}</button>`;
+        }).join('');
+
+        const activeWds = order.filter(function (w) { return state.weekdays.indexOf(w) !== -1; });
+        const timeRows = activeWds.map(function (w) {
+          const tVal = (state.classTimes && state.classTimes[w]) || DEFAULT_TIMES[w] || '20:00';
+          return `
+            <div class="time-row">
+              <span class="time-row-label">每${WD_NAMES[w]}上课时间</span>
+              <input type="time" class="input time-input" value="${esc(tVal)}" data-action="set-wd-time" data-id="${w}" />
+            </div>`;
         }).join('');
 
         main.innerHTML = `
@@ -892,60 +871,69 @@
             </div>
 
             <div class="card">
-              <div class="sec-title" style="margin-bottom:8px;">每周固定上课日</div>
+              <div class="sec-title" style="margin-bottom:8px;">每周固定上课日与时间</div>
               <div class="wd-grid">${wdBtns}</div>
+              ${timeRows ? `<div class="time-list">${timeRows}</div><div class="sec-sub" style="margin-top:8px;">修改时间后会自动同步云端，Bark 提醒也会跟着按新时间推送</div>` : ''}
             </div>
 
             <div class="card">
-              <div class="sec-title" style="margin-bottom:6px;">GitHub Gist 云端同步</div>
-              <div class="sec-sub" style="margin-bottom:10px;">${syncCfg.token && syncCfg.gistId ? '已开启双向自动同步（打开/切回自动拉取 · 最近：' + (syncCfg.lastTime || '刚刚') + '）' : '未绑定 · 绑定后多人共用与换手机不丢数据'}</div>
-              <button type="button" class="btn btn-primary btn-block" data-action="open-sync">打开云端同步设置</button>
+              <div class="sec-title" style="margin-bottom:8px;">多设备云端同步（GitHub Gist）</div>
+              <div class="sec-sub" style="margin-bottom:10px;">夫妻双机实时同步，签到/改期/请假自动互通</div>
+              <button type="button" class="btn btn-primary-soft btn-block" data-action="open-sync">管理云端同步设置</button>
             </div>
 
             <div class="card">
-              <div class="sec-title" style="margin-bottom:8px;">本地 JSON 备份与恢复</div>
+              <div class="sec-title" style="margin-bottom:8px;">数据备份与恢复</div>
               <div class="grid-2">
-                <button type="button" class="btn btn-outline btn-sm" data-action="export-json">复制 JSON 备份</button>
-                <button type="button" class="btn btn-primary-soft btn-sm" data-action="open-import">导入 JSON 恢复</button>
-              </div>
-            </div>
-
-            <div class="card" style="display:flex;align-items:center;gap:14px;">
-              ${appIconDataUrl ? `<img src="${appIconDataUrl}" alt="内置桌面图标" style="width:56px;height:56px;border-radius:14px;box-shadow:0 4px 12px rgba(37,99,235,0.22);flex-shrink:0;" />` : ''}
-              <div>
-                <div class="sec-title" style="margin-bottom:3px;">内置桌面图标</div>
-                <div class="sec-sub">已直接写入网页代码，用 Safari「添加到主屏幕」时自动生效，无需单独上传图片。</div>
+                <button type="button" class="btn btn-outline" data-action="open-export">导出备份</button>
+                <button type="button" class="btn btn-outline" data-action="open-import">导入恢复</button>
               </div>
             </div>
           </div>`;
       }
 
-      // === 5. 弹窗系统 ===
-      function openModal(html) {
-        document.getElementById('modalBox').innerHTML = html;
-        document.getElementById('modalMask').classList.add('open');
-      }
-      function closeModal() {
-        document.getElementById('modalMask').classList.remove('open');
-        pendingAction = null;
+      function render() {
+        const d = compute();
+        document.getElementById('topDate').textContent = `今日：${d.today} ${WD_NAMES[wdOf(d.today)]}`;
+        document.getElementById('dRem').textContent = d.rem;
+        document.getElementById('dEnd').textContent = d.endDate;
+        document.getElementById('dDone').textContent = d.done;
+        document.getElementById('dTot').textContent = d.total;
+        document.getElementById('dAdj').textContent = d.adj;
+        const order = [1, 2, 3, 4, 5, 6, 0];
+        const ruleStr = order.filter(function (w) { return state.weekdays.indexOf(w) !== -1; }).map(function (w) { return WD_SHORT[w]; }).join('、');
+        document.getElementById('dRule').textContent = ruleStr ? ('每周：' + ruleStr) : '未设置固定上课日';
+
+        document.querySelectorAll('.nav-item').forEach(function (el) {
+          el.classList.toggle('active', el.getAttribute('data-id') === activeTab);
+        });
+
+        const main = document.getElementById('app-main');
+        if (activeTab === 'schedule') renderSchedule(main, d);
+        else if (activeTab === 'calendar') renderCalendar(main, d);
+        else if (activeTab === 'ledger') renderLedger(main);
+        else renderSettings(main);
       }
 
-      function openCheckinModal(id, date, isAuto) {
+      // === 6. 弹窗交互 ===
+      function openCheckinModal(id, date, isAuto, time) {
         const d = compute();
         const dayDiff = diffDays(date, d.today);
         if (dayDiff > 0) return toast('未到上课日，暂不可提前签到');
         const isPast = dayDiff < 0;
-        let cType = '固定课', initNote = '';
+        let cType = '固定课', initNote = '', finalTime = time || '';
         if (!isAuto) {
           const r = state.records.find(function (x) { return x.id === id; });
-          if (r) { cType = '调课'; initNote = r.note || ''; }
+          if (r) { cType = '调课'; initNote = r.note || ''; if (r.time) finalTime = r.time; }
         }
-        pendingAction = { type: 'checkin', id, date, isAuto, isPast };
+        const tRange = formatTimeRange(finalTime);
+        pendingAction = { type: 'checkin', id, date, time: finalTime, isAuto, isPast };
         openModal(`
           <div class="modal-head"><div class="modal-title">${isPast ? '补签确认' : '确认签到'}</div><button type="button" class="modal-x" data-action="close-modal">×</button></div>
           ${isPast ? '<div class="warn-box">补签提示：该课程日期（' + date + '）早于今天，确认补签后将扣除 1 节课时。</div>' : ''}
           <div class="info-box">
             <div class="info-row"><span class="info-k">上课日期</span><span class="info-v">${date}（${WD_NAMES[wdOf(date)]}）</span></div>
+            ${tRange ? `<div class="info-row"><span class="info-k">上课时间</span><span class="info-v">${tRange}</span></div>` : ''}
             <div class="info-row"><span class="info-k">课程类型</span><span class="info-v">${cType}</span></div>
             <div class="info-row"><span class="info-k">课时变化</span><span class="info-v" style="color:#2563eb;">${d.rem} 节 → ${Math.max(0, d.rem - 1)} 节</span></div>
           </div>
@@ -959,12 +947,16 @@
           </div>`);
       }
 
-      function openRescheduleModal(id, oldDate, isAuto) {
-        pendingAction = { type: 'reschedule', id, oldDate, isAuto };
+      function openRescheduleModal(id, oldDate, isAuto, oldTime) {
+        const initTime = oldTime || getDefaultTimeForDate(oldDate) || '20:00';
+        pendingAction = { type: 'reschedule', id, oldDate, oldTime: oldTime || '', isAuto };
         openModal(`
           <div class="modal-head"><div class="modal-title">课程改期</div><button type="button" class="modal-x" data-action="close-modal">×</button></div>
-          <div class="sec-sub" style="margin-bottom:10px;">原日期 ${oldDate}（${WD_NAMES[wdOf(oldDate)]}）不扣课，新日期支持同日双课并存</div>
-          <div class="fg"><label class="fl">新上课日期</label><input type="date" id="mNewDate" class="input" value="${addDays(oldDate, 1)}" /></div>
+          <div class="sec-sub" style="margin-bottom:10px;">原课程 ${oldDate}（${WD_NAMES[wdOf(oldDate)]}${oldTime ? ' ' + oldTime : ''}）不扣课，改期后将按新时间推送提醒</div>
+          <div class="grid-2 fg">
+            <div><label class="fl">新上课日期</label><input type="date" id="mNewDate" class="input" value="${addDays(oldDate, 1)}" /></div>
+            <div><label class="fl">新上课时间</label><input type="time" id="mNewTime" class="input" value="${esc(initTime)}" /></div>
+          </div>
           <div class="fg"><label class="fl">改期原因（选填）</label><input type="text" id="mReason" class="input" placeholder="如：老师有事 / 家里有事" /></div>
           <div class="grid-2">
             <button type="button" class="btn btn-gray-soft" data-action="close-modal">取消</button>
@@ -972,12 +964,12 @@
           </div>`);
       }
 
-      function openLeaveModal(id, date, isAuto) {
-        pendingAction = { type: 'leave', id, date, isAuto };
+      function openLeaveModal(id, date, isAuto, time) {
+        pendingAction = { type: 'leave', id, date, time: time || '', isAuto };
         openModal(`
-          <div class="modal-head"><div class="modal-title">请假 / 停课</div><button type="button" class="modal-x" data-action="close-modal">×</button></div>
-          <div class="sec-sub" style="margin-bottom:10px;">${date}（${WD_NAMES[wdOf(date)]}）不扣课时，预计结课日自动顺延</div>
-          <div class="fg"><label class="fl">请假原因（选填）</label><input type="text" id="mReason" class="input" placeholder="如：老师有事 / 家里有事" /></div>
+          <div class="modal-head"><div class="modal-title">请假顺延</div><button type="button" class="modal-x" data-action="close-modal">×</button></div>
+          <div class="sec-sub" style="margin-bottom:10px;">${date}（${WD_NAMES[wdOf(date)]}）请假不扣课时，总课表将自动往后顺延 1 节</div>
+          <div class="fg"><label class="fl">请假原因（选填）</label><input type="text" id="mReason" class="input" placeholder="如：生病 / 外出 / 临时有事" /></div>
           <div class="grid-2">
             <button type="button" class="btn btn-gray-soft" data-action="close-modal">取消</button>
             <button type="button" class="btn btn-primary" data-action="confirm-leave">确认请假</button>
@@ -985,153 +977,134 @@
       }
 
       function openDetailModal(id) {
-        const d = compute();
-        const r = d.ledgerAsc.find(function (x) { return x.id === id; });
+        const r = state.records.find(function (x) { return x.id === id; });
         if (!r) return;
-        let t = '已签到（-1节）', bal = `${r.beforeBal} → ${r.afterBal} 节`;
-        if (r.type === 'renew') t = `续费加课（+${r.delta}节）`;
-        else if (r.type === 'leave') { t = '请假停课（不扣课）'; bal = `余 ${r.afterBal} 节`; }
-        else if (r.type === 'rescheduled_out') { t = '课程改期（不扣课）'; bal = `余 ${r.afterBal} 节`; }
-
+        let tLabel = '已签到', deltaTxt = '-1 节';
+        if (r.type === 'leave') { tLabel = '已请假'; deltaTxt = '0 节（顺延）'; }
+        else if (r.type === 'rescheduled_out') { tLabel = '已改期'; deltaTxt = '0 节（已调课）'; }
+        else if (r.type === 'renew') { tLabel = '续费加课'; deltaTxt = '+' + (r.delta || 0) + ' 节'; }
+        const tRange = formatTimeRange(r.time || '');
         openModal(`
           <div class="modal-head"><div class="modal-title">记录详情</div><button type="button" class="modal-x" data-action="close-modal">×</button></div>
           <div class="info-box">
             <div class="info-row"><span class="info-k">日期</span><span class="info-v">${r.date}（${WD_NAMES[wdOf(r.date)]}）</span></div>
-            <div class="info-row"><span class="info-k">类型</span><span class="info-v">${t}</span></div>
-            <div class="info-row"><span class="info-k">课时</span><span class="info-v">${bal}</span></div>
+            ${tRange ? `<div class="info-row"><span class="info-k">上课时间</span><span class="info-v">${tRange}</span></div>` : ''}
+            <div class="info-row"><span class="info-k">类型</span><span class="info-v">${tLabel}</span></div>
+            <div class="info-row"><span class="info-k">课时变动</span><span class="info-v">${deltaTxt}</span></div>
             <div class="info-row"><span class="info-k">备注</span><span class="info-v">${esc(r.note || '无')}</span></div>
           </div>
           <button type="button" class="btn btn-primary btn-block" data-action="close-modal">关闭</button>
           <div style="text-align:center;">
-            <button type="button" class="subtle-undo" data-action="ask-undo" data-id="${r.id}">撤销 / 修正此记录</button>
+            <button type="button" class="subtle-undo" data-action="ask-undo" data-id="${r.id}">撤销此记录</button>
           </div>`);
       }
 
       function openUndoConfirm(id) {
+        const r = state.records.find(function (x) { return x.id === id; });
+        if (!r) return;
         pendingAction = { type: 'undo', id };
         openModal(`
-          <div class="modal-head"><div class="modal-title" style="color:#dc2626;">二次确认撤销</div><button type="button" class="modal-x" data-action="close-modal">×</button></div>
-          <p style="font-size:13px;color:#475569;margin-bottom:16px;">确定要撤销这条记录吗？撤销后将自动退回对应课时或恢复原课表状态。</p>
+          <div class="modal-head"><div class="modal-title">确认撤销记录？</div><button type="button" class="modal-x" data-action="close-modal">×</button></div>
+          <div class="warn-box">撤销后将删除 ${r.date} 的这条记录，课时余额和后续排课会自动恢复原状。</div>
           <div class="grid-2">
             <button type="button" class="btn btn-gray-soft" data-action="close-modal">取消</button>
             <button type="button" class="btn btn-red" data-action="confirm-undo">确认撤销</button>
           </div>`);
       }
 
-      // === 6. GitHub Gist 云端同步 ===
-      let isSyncing = false;
-      let lastAutoPullAt = 0;
-
-      function setSyncPill(status, txt) {
+      // === 7. GitHub Gist 云端同步 ===
+      function setSyncPill(cls, txt) {
         const pill = document.getElementById('syncPill');
-        const label = document.getElementById('syncText');
-        pill.className = 'sync-pill' + (status ? ' ' + status : '');
-        label.textContent = txt || (status === 'synced' ? '已同步' : status === 'syncing' ? '同步中' : status === 'error' ? '同步失败' : '仅本地存储');
+        pill.className = 'sync-pill' + (cls ? ' ' + cls : '');
+        document.getElementById('syncText').textContent = txt;
       }
 
-      async function ghApi(path, opts, tok) {
-        const res = await fetch('https://api.github.com' + path, Object.assign({ cache: 'no-store' }, opts, {
-          headers: { 'Authorization': 'token ' + (tok || syncCfg.token), 'Accept': 'application/vnd.github.v3+json', 'Content-Type': 'application/json' }
-        }));
-        if (!res.ok) throw new Error(res.status === 401 ? 'Token 无效' : 'GitHub 错误 ' + res.status);
+      async function ghApi(path, opts) {
+        const res = await fetch('https://api.github.com' + path, Object.assign({
+          headers: {
+            'Authorization': 'token ' + syncCfg.token,
+            'Accept': 'application/vnd.github.v3+json',
+            'Content-Type': 'application/json'
+          }
+        }, opts || {}));
+        if (!res.ok) throw new Error('HTTP ' + res.status);
         return res.json();
       }
 
-      async function cloudPush(silent) {
+      async function pushCloud() {
         if (!syncCfg.token || !syncCfg.gistId) return;
-        isSyncing = true;
         setSyncPill('syncing', '同步中...');
         try {
-          await ghApi('/gists/' + syncCfg.gistId, {
-            method: 'PATCH',
-            body: JSON.stringify({ files: { [GIST_FILE]: { content: JSON.stringify(state, null, 2) } } })
-          });
-          const n = new Date();
-          syncCfg.lastTime = `${String(n.getHours()).padStart(2, '0')}:${String(n.getMinutes()).padStart(2, '0')}`;
+          const files = {};
+          files[GIST_FILE] = { content: JSON.stringify(state, null, 2) };
+          await ghApi('/gists/' + syncCfg.gistId, { method: 'PATCH', body: JSON.stringify({ files }) });
+          const now = new Date();
+          syncCfg.lastTime = `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`;
           saveSync();
           setSyncPill('synced', '已同步 ' + syncCfg.lastTime);
-          if (!silent) { closeModal(); render(); toast('已上传到云端'); }
         } catch (e) {
           setSyncPill('error', '同步失败');
-          if (!silent) toast(e.message);
-        } finally {
-          isSyncing = false;
         }
       }
 
-      async function cloudPull(silent) {
+      async function autoPull(showToast) {
         if (!syncCfg.token || !syncCfg.gistId) return;
-        if (silent && isSyncing) return;
-        isSyncing = true;
-        setSyncPill('syncing', silent ? '刷新中...' : '拉取中...');
+        setSyncPill('syncing', '拉取中...');
         try {
           const g = await ghApi('/gists/' + syncCfg.gistId, { method: 'GET' });
-          const p = JSON.parse(g.files[GIST_FILE].content);
-          if (typeof p.baseTotal !== 'number' || !Array.isArray(p.records)) throw new Error('数据格式错误');
+          const p = normalizeState(JSON.parse(g.files[GIST_FILE].content));
+          if (!p) throw new Error('数据格式错误');
           const changed = JSON.stringify(p) !== JSON.stringify(state);
           if (changed) {
             state = p;
             saveState(true);
+            render();
           }
-          const n = new Date();
-          syncCfg.lastTime = `${String(n.getHours()).padStart(2, '0')}:${String(n.getMinutes()).padStart(2, '0')}`;
+          const now = new Date();
+          syncCfg.lastTime = `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`;
           saveSync();
           setSyncPill('synced', '已同步 ' + syncCfg.lastTime);
-          if (!silent) {
-            closeModal();
-            render();
-            toast('已从云端拉取最新记录');
-          } else if (changed) {
-            render();
-            toast('已自动同步最新记录');
-          }
+          if (showToast) toast(changed ? '已同步云端最新记录' : '已是最新记录');
         } catch (e) {
-          setSyncPill('error', '同步失败');
-          if (!silent) toast(e.message);
-        } finally {
-          isSyncing = false;
+          setSyncPill('error', '拉取失败');
+          if (showToast) toast('拉取失败，请检查网络或 Token');
         }
       }
 
-      // 打开或从后台切回前台时静默拉取（5 秒节流避免重复请求）
-      function autoPull() {
-        if (!syncCfg.token || !syncCfg.gistId) return;
-        const now = Date.now();
-        if (now - lastAutoPullAt < 5000) return;
-        lastAutoPullAt = now;
-        cloudPull(true);
-      }
-
       function openSyncModal() {
-        const bound = !!(syncCfg.token && syncCfg.gistId);
+        const connected = !!(syncCfg.token && syncCfg.gistId);
         openModal(`
-          <div class="modal-head"><div class="modal-title">GitHub Gist 云端同步</div><button type="button" class="modal-x" data-action="close-modal">×</button></div>
+          <div class="modal-head"><div class="modal-title">云端同步设置</div><button type="button" class="modal-x" data-action="close-modal">×</button></div>
           <div class="help-box">
-            <b>如何获取 Token：</b>登录 GitHub → Settings → Developer settings → Personal access tokens → Tokens (classic) → Generate new token → <b>仅勾选 gist 权限</b> → 生成并复制。
+            输入 GitHub Personal Access Token（需勾选 <b>gist</b> 权限）即可自动关联同一份云端课表，双机实时同步。
           </div>
-          <div class="fg"><label class="fl">Personal Access Token</label><input type="password" id="mTok" class="input" value="${esc(syncCfg.token)}" placeholder="粘贴 ghp_ 开头的密钥" /></div>
-          <div class="fg"><label class="fl">Gist ID（选填，留空自动查找或新建）</label><input type="text" id="mGid" class="input" value="${esc(syncCfg.gistId)}" placeholder="留空即可" /></div>
-          <button type="button" class="btn btn-primary btn-block" data-action="do-bind" style="margin-bottom:8px;">绑定并自动同步</button>
-          ${bound ? `
-            <div class="grid-2" style="margin-bottom:8px;">
-              <button type="button" class="btn btn-primary-soft btn-sm" data-action="cloud-push">立即上传</button>
-              <button type="button" class="btn btn-orange-soft btn-sm" data-action="cloud-pull">从云端拉取</button>
+          <div class="fg">
+            <label class="fl">GitHub Token</label>
+            <input type="password" id="mToken" class="input" value="${esc(syncCfg.token || '')}" placeholder="ghp_xxxxxxxxxxxx" />
+          </div>
+          ${connected ? `
+            <div class="grid-2 fg">
+              <button type="button" class="btn btn-primary-soft" data-action="sync-pull">立即拉取</button>
+              <button type="button" class="btn btn-primary" data-action="sync-connect">保存并推送</button>
             </div>
-            <div class="grid-2">
-              <a class="btn btn-outline btn-sm" href="https://gist.github.com/${esc(syncCfg.gistId)}/revisions" target="_blank" rel="noopener">查看 GitHub 历史版本</a>
-              <button type="button" class="btn btn-red-soft btn-sm" data-action="do-unbind">解除绑定</button>
-            </div>` : ''}`);
+            <button type="button" class="btn btn-red-soft btn-block" data-action="sync-disconnect">断开云端同步</button>
+          ` : `
+            <button type="button" class="btn btn-primary btn-block" data-action="sync-connect">连接并开启同步</button>
+          `}`);
       }
 
-      // === 7. 全局事件委托 ===
+      // === 8. 全局事件代理 ===
+      document.getElementById('modalMask').addEventListener('click', function (e) {
+        if (e.target === this) closeModal();
+      });
+
       document.addEventListener('click', async function (e) {
-        if (e.target === document.getElementById('modalMask')) { closeModal(); return; }
         const btn = e.target.closest('[data-action]');
         if (!btn) return;
-
         const act = btn.getAttribute('data-action');
         const id = btn.getAttribute('data-id');
         const date = btn.getAttribute('data-date');
+        const time = btn.getAttribute('data-time') || '';
         const isAuto = btn.getAttribute('data-auto') === '1';
 
         if (act === 'close-modal') return closeModal();
@@ -1139,9 +1112,9 @@
         if (act === 'cal-prev') { if (--calM < 0) { calM = 11; calY--; } return render(); }
         if (act === 'cal-next') { if (++calM > 11) { calM = 0; calY++; } return render(); }
         if (act === 'cal-sel') { selDate = id; return render(); }
-        if (act === 'checkin') return openCheckinModal(id, date, isAuto);
-        if (act === 'reschedule') return openRescheduleModal(id, date, isAuto);
-        if (act === 'leave') return openLeaveModal(id, date, isAuto);
+        if (act === 'checkin') return openCheckinModal(id, date, isAuto, time);
+        if (act === 'reschedule') return openRescheduleModal(id, date, isAuto, time);
+        if (act === 'leave') return openLeaveModal(id, date, isAuto, time);
         if (act === 'ledger-detail') return openDetailModal(id);
         if (act === 'ask-undo') return openUndoConfirm(id);
         if (act === 'open-sync') return openSyncModal();
@@ -1155,9 +1128,23 @@
           const defaultNote = pendingAction.isPast ? '补签已上课' : '正常上课';
           if (!pendingAction.isAuto) {
             const r = state.records.find(function (x) { return x.id === pendingAction.id; });
-            if (r) { r.type = 'attended'; r.delta = -1; r.note = note || r.note || '调课已上'; r.createdAt = Date.now(); }
+            if (r) {
+              r.type = 'attended';
+              r.delta = -1;
+              r.time = pendingAction.time || r.time || '';
+              r.note = note || r.note || '调课已上';
+              r.createdAt = Date.now();
+            }
           } else {
-            state.records.push({ id: gid(), date: pendingAction.date, type: 'attended', delta: -1, note: note || defaultNote, createdAt: Date.now() });
+            state.records.push({
+              id: gid(),
+              date: pendingAction.date,
+              time: pendingAction.time || '',
+              type: 'attended',
+              delta: -1,
+              note: note || defaultNote,
+              createdAt: Date.now()
+            });
           }
           const wasPast = pendingAction.isPast;
           saveState(); closeModal(); render(); toast(wasPast ? '补签成功，剩余课时 -1' : '签到成功，剩余课时 -1');
@@ -1165,64 +1152,84 @@
 
         if (act === 'confirm-reschedule' && pendingAction) {
           const newDate = document.getElementById('mNewDate').value;
+          const newTime = (document.getElementById('mNewTime').value || '').trim();
           const reason = (document.getElementById('mReason').value || '').trim();
-          if (!newDate || newDate === pendingAction.oldDate) return toast('请选择不同的新日期');
+          if (!newDate) return toast('请选择新上课日期');
+          if (newDate === pendingAction.oldDate && newTime === pendingAction.oldTime) return toast('请选择不同的日期或时间');
           if (!pendingAction.isAuto) state.records = state.records.filter(function (x) { return x.id !== pendingAction.id; });
           const outId = gid();
+          const targetDesc = `${mdOf(newDate)}${newTime ? ' ' + newTime : ''}`;
           state.records.push({
-            id: outId, date: pendingAction.oldDate, type: 'rescheduled_out', delta: 0, targetDate: newDate,
-            note: `已改期至 ${mdOf(newDate)}` + (reason ? ' · ' + reason : ''), createdAt: Date.now()
+            id: outId,
+            date: pendingAction.oldDate,
+            time: pendingAction.oldTime || '',
+            type: 'rescheduled_out',
+            delta: 0,
+            targetDate: newDate,
+            targetTime: newTime,
+            note: `已改期至 ${targetDesc}` + (reason ? ' · ' + reason : ''),
+            createdAt: Date.now()
           });
           state.records.push({
-            id: gid(), date: newDate, type: 'rescheduled_pending', delta: 0, originalDate: pendingAction.oldDate, linkedOutId: outId,
-            note: `调课 (原${mdOf(pendingAction.oldDate)})` + (reason ? ' · ' + reason : ''), createdAt: Date.now() + 1
+            id: gid(),
+            date: newDate,
+            time: newTime,
+            type: 'rescheduled_pending',
+            delta: 0,
+            originalDate: pendingAction.oldDate,
+            linkedOutId: outId,
+            note: `调课 (原${mdOf(pendingAction.oldDate)})` + (reason ? ' · ' + reason : ''),
+            createdAt: Date.now() + 1
           });
-          saveState(); closeModal(); render(); toast(`已改期至 ${mdOf(newDate)}`);
+          saveState(); closeModal(); render(); toast(`已改期至 ${targetDesc}`);
         }
 
         if (act === 'confirm-leave' && pendingAction) {
-          const reason = (document.getElementById('mReason').value || '').trim() || '请假停课';
-          if (!pendingAction.isAuto) state.records = state.records.filter(function (x) { return x.id !== pendingAction.id; });
-          state.records.push({ id: gid(), date: pendingAction.date, type: 'leave', delta: 0, note: reason, createdAt: Date.now() });
-          saveState(); closeModal(); render(); toast('已标记请假，结课日已顺延');
+          const reason = (document.getElementById('mReason').value || '').trim();
+          if (!pendingAction.isAuto) {
+            state.records = state.records.filter(function (x) { return x.id !== pendingAction.id; });
+          } else {
+            state.records.push({
+              id: gid(),
+              date: pendingAction.date,
+              time: pendingAction.time || '',
+              type: 'leave',
+              delta: 0,
+              note: reason ? ('请假：' + reason) : '请假顺延',
+              createdAt: Date.now()
+            });
+          }
+          saveState(); closeModal(); render(); toast('已登记请假，课时自动顺延');
         }
 
         if (act === 'confirm-undo' && pendingAction) {
-          const rec = state.records.find(function (x) { return x.id === pendingAction.id; });
-          if (rec) {
+          const target = state.records.find(function (x) { return x.id === pendingAction.id; });
+          if (target) {
             state.records = state.records.filter(function (x) {
-              return x.id !== rec.id && (rec.type !== 'rescheduled_out' || x.linkedOutId !== rec.id);
+              return x.id !== target.id && x.linkedOutId !== target.id;
             });
-            saveState();
+            saveState(); render(); toast('已撤销该条记录');
           }
-          closeModal(); render(); toast('已撤销该记录');
-        }
-
-        if (act === 'copy-bill') {
-          const d = compute();
-          const lines = [
-            `【课时签到对账单】（截至 ${d.today}）`,
-            `总课时：${d.total}节 | 已上：${d.done}节 | 剩余：${d.rem}节`,
-            `预计结课：${d.endDate}`,
-            '———— 明细 ————'
-          ];
-          d.ledgerAsc.forEach(function (r, i) {
-            const tag = r.type === 'attended' ? '已签到[-1]' : r.type === 'renew' ? `续费[+${r.delta}]` : r.type === 'leave' ? '请假[0]' : '改期[0]';
-            lines.push(`${i + 1}. ${r.date} ${WD_NAMES[wdOf(r.date)]} ${tag} 余${r.afterBal}节 ${r.note || ''}`);
-          });
-          toast(copyText(lines.join('\n')) ? '微信对账单已复制！' : '复制失败，请手动截图');
+          closeModal();
         }
 
         if (act === 'do-renew') {
           const n = parseInt(document.getElementById('inRenew').value, 10);
-          if (!n || n <= 0) return toast('请输入有效节数');
-          state.records.push({ id: gid(), date: getLocalToday(), type: 'renew', delta: n, note: `续费 +${n} 节`, createdAt: Date.now() });
+          if (!n || n <= 0) return toast('请输入有效的续费节数');
+          state.records.push({
+            id: gid(),
+            date: getLocalToday(),
+            type: 'renew',
+            delta: n,
+            note: `续费加课 +${n} 节`,
+            createdAt: Date.now()
+          });
           saveState(); render(); toast(`已续费 +${n} 节`);
         }
 
         if (act === 'do-base') {
           const n = parseInt(document.getElementById('inBase').value, 10);
-          if (!n || n <= 0) return toast('请输入有效的总课时');
+          if (!n || n <= 0) return toast('请输入有效的初始总课时');
           state.baseTotal = n;
           saveState(); render(); toast(`基准总课时已更新为 ${n} 节`);
         }
@@ -1230,71 +1237,112 @@
         if (act === 'toggle-wd') {
           const w = Number(id);
           const idx = state.weekdays.indexOf(w);
-          if (idx >= 0) state.weekdays.splice(idx, 1); else state.weekdays.push(w);
+          if (idx >= 0) {
+            state.weekdays.splice(idx, 1);
+          } else {
+            state.weekdays.push(w);
+            if (!state.classTimes) state.classTimes = Object.assign({}, DEFAULT_TIMES);
+            if (!state.classTimes[w]) state.classTimes[w] = DEFAULT_TIMES[w] || '20:00';
+          }
           saveState(); render(); toast('固定上课日已更新');
         }
 
-        if (act === 'export-json') {
-          toast(copyText(JSON.stringify(state)) ? 'JSON 备份已复制到剪贴板！' : '复制失败');
+        if (act === 'open-export') {
+          openModal(`
+            <div class="modal-head"><div class="modal-title">导出备份数据</div><button type="button" class="modal-x" data-action="close-modal">×</button></div>
+            <textarea id="mJson" class="textarea fg" rows="8" readonly>${esc(JSON.stringify(state, null, 2))}</textarea>
+            <button type="button" class="btn btn-primary btn-block" data-action="copy-json">一键复制备份</button>`);
+        }
+
+        if (act === 'copy-json') {
+          const ta = document.getElementById('mJson');
+          ta.select();
+          try { document.execCommand('copy'); toast('备份已复制到剪贴板'); } catch (err) { toast('请手动全选复制'); }
         }
 
         if (act === 'open-import') {
           openModal(`
-            <div class="modal-head"><div class="modal-title">导入 JSON 恢复</div><button type="button" class="modal-x" data-action="close-modal">×</button></div>
-            <div class="fg"><textarea id="mJson" class="textarea" rows="6" placeholder="粘贴之前备份的 JSON 文本"></textarea></div>
-            <div class="grid-2">
-              <button type="button" class="btn btn-gray-soft" data-action="close-modal">取消</button>
-              <button type="button" class="btn btn-primary" data-action="do-import">确认恢复</button>
-            </div>`);
+            <div class="modal-head"><div class="modal-title">导入恢复数据</div><button type="button" class="modal-x" data-action="close-modal">×</button></div>
+            <textarea id="mJson" class="textarea fg" rows="8" placeholder="在此粘贴之前导出的 JSON 备份内容"></textarea>
+            <button type="button" class="btn btn-primary btn-block" data-action="do-import">确认恢复</button>`);
         }
 
         if (act === 'do-import') {
           try {
-            const p = JSON.parse(document.getElementById('mJson').value.trim());
-            if (typeof p.baseTotal !== 'number' || !Array.isArray(p.records)) throw new Error();
+            const p = normalizeState(JSON.parse(document.getElementById('mJson').value.trim()));
+            if (!p) throw new Error();
             state = p; saveState(); closeModal(); render(); toast('数据恢复成功！');
           } catch (err) { toast('JSON 格式不正确'); }
         }
 
-        if (act === 'do-bind') {
-          const tok = document.getElementById('mTok').value.trim();
-          const gidIn = document.getElementById('mGid').value.trim();
-          if (!tok) return toast('请输入 Token');
-          setSyncPill('syncing', '连接中...');
-          try {
-            let target = null;
-            if (gidIn) target = await ghApi('/gists/' + gidIn, { method: 'GET' }, tok);
-            else {
-              const list = await ghApi('/gists?per_page=100', { method: 'GET' }, tok);
-              const found = list.find(function (g) { return g.files && g.files[GIST_FILE]; });
-              if (found) target = await ghApi('/gists/' + found.id, { method: 'GET' }, tok);
-            }
-            if (target && target.files && target.files[GIST_FILE]) {
-              syncCfg = { token: tok, gistId: target.id, lastTime: '刚刚' };
-              saveSync();
-              const cloud = JSON.parse(target.files[GIST_FILE].content);
-              if (typeof cloud.baseTotal === 'number' && Array.isArray(cloud.records)) { state = cloud; saveState(true); }
-              setSyncPill('synced', '已同步'); closeModal(); render(); toast('已找回云端记录并开启同步');
-            } else {
-              const created = await ghApi('/gists', {
-                method: 'POST',
-                body: JSON.stringify({ description: '课时签到与对账数据', public: false, files: { [GIST_FILE]: { content: JSON.stringify(state, null, 2) } } })
-              }, tok);
-              syncCfg = { token: tok, gistId: created.id, lastTime: '刚刚' };
-              saveSync(); setSyncPill('synced', '已同步'); closeModal(); render(); toast('已创建云端备份并开启同步');
-            }
-          } catch (err) { setSyncPill('error', '连接失败'); toast(err.message); }
+        if (act === 'sync-pull') {
+          closeModal();
+          return autoPull(true);
         }
 
-        if (act === 'cloud-push') return cloudPush(false);
-        if (act === 'cloud-pull') return cloudPull(false);
-        if (act === 'do-unbind') {
-          syncCfg = { token: '', gistId: '', lastTime: '' };
-          saveSync(); setSyncPill('', '仅本地存储'); closeModal(); render(); toast('已解除云端绑定');
+        if (act === 'sync-disconnect') {
+          syncCfg = {};
+          saveSync();
+          setSyncPill('', '仅本地存储');
+          closeModal();
+          return toast('已断开云端同步');
+        }
+
+        if (act === 'sync-connect') {
+          const tok = (document.getElementById('mToken').value || '').trim();
+          if (!tok) return toast('请输入 GitHub Token');
+          setSyncPill('syncing', '连接中...');
+          syncCfg.token = tok;
+          try {
+            if (syncCfg.gistId) {
+              await pushCloud();
+              closeModal();
+              return toast('已保存并同步到云端');
+            }
+            const list = await ghApi('/gists?per_page=100', { method: 'GET' });
+            const found = list.find(function (g) { return g.files && g.files[GIST_FILE]; });
+            if (found) {
+              const target = await ghApi('/gists/' + found.id, { method: 'GET' });
+              syncCfg = { token: tok, gistId: target.id, lastTime: '刚刚' };
+              saveSync();
+              const cloud = normalizeState(JSON.parse(target.files[GIST_FILE].content));
+              if (cloud) { state = cloud; saveState(true); }
+              setSyncPill('synced', '已同步'); closeModal(); render(); toast('已找回云端记录并开启同步');
+            } else {
+              const files = {};
+              files[GIST_FILE] = { content: JSON.stringify(state, null, 2) };
+              const created = await ghApi('/gists', {
+                method: 'POST',
+                body: JSON.stringify({ description: '课时签到与对账云端数据', public: false, files })
+              });
+              syncCfg = { token: tok, gistId: created.id, lastTime: '刚刚' };
+              saveSync();
+              setSyncPill('synced', '已同步'); closeModal(); toast('已创建云端同步并上传记录');
+            }
+          } catch (err) {
+            setSyncPill('error', '连接失败');
+            toast('连接失败，请检查 Token 是否勾选了 gist 权限');
+          }
         }
       });
 
-      // === 8. 安全初始化 ===
+      // 监听设置页中固定上课时间修改
+      document.addEventListener('change', function (e) {
+        const el = e.target;
+        if (el && el.getAttribute('data-action') === 'set-wd-time') {
+          const w = Number(el.getAttribute('data-id'));
+          const val = (el.value || '').trim();
+          if (val) {
+            if (!state.classTimes) state.classTimes = Object.assign({}, DEFAULT_TIMES);
+            state.classTimes[w] = val;
+            saveState();
+            render();
+            toast(`已更新每${WD_NAMES[w]}上课时间为 ${val}`);
+          }
+        }
+      });
+
+      // === 9. 安全初始化 ===
       let inited = false;
       function init() {
         if (inited) return;
@@ -1311,7 +1359,6 @@
         }
       }
 
-      // 切回前台或重新唤醒页面时自动拉取云端最新记录
       document.addEventListener('visibilitychange', function () {
         if (document.visibilityState === 'visible') autoPull();
       });
