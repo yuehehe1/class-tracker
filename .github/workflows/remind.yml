@@ -1,0 +1,120 @@
+name: 每日课时签到提醒
+
+on:
+  schedule:
+    # 每天北京时间 20:00 自动检查（UTC 12:00）
+    # 如需改时间，把 12 改成「北京时间减去8」，例如 21点 填 13
+    - cron: '0 12 * * *'
+  workflow_dispatch: # 允许随时手动点击测试
+
+jobs:
+  check-and-notify:
+    runs-on: ubuntu-latest
+    steps:
+      - name: 检查今日课表并推送 Bark
+        env:
+          GIST_TOKEN: ${{ secrets.GIST_TOKEN }}
+          BARK_URLS: ${{ secrets.BARK_URLS }}
+          EVENT_NAME: ${{ github.event_name }}
+        run: |
+          node << 'EOF'
+          (async () => {
+            const token = (process.env.GIST_TOKEN || '').trim();
+            const barkRaw = (process.env.BARK_URLS || '').trim();
+            const isManual = process.env.EVENT_NAME === 'workflow_dispatch';
+            const GIST_FILE = 'class_tracker_data.json';
+            const APP_URL = 'https://yuehehe1.github.io/class-tracker/';
+
+            if (!token || !barkRaw) {
+              console.error('缺少 GIST_TOKEN 或 BARK_URLS 密钥');
+              process.exit(1);
+            }
+
+            // 1. 获取北京时间今日日期 YYYY-MM-DD
+            const bjNow = new Date(Date.now() + 8 * 3600 * 1000);
+            const today = bjNow.toISOString().slice(0, 10);
+
+            // 2. 从 GitHub Gist 拉取最新课表
+            const headers = {
+              'Authorization': 'token ' + token,
+              'Accept': 'application/vnd.github.v3+json',
+              'User-Agent': 'class-tracker-reminder'
+            };
+            const listRes = await fetch('https://api.github.com/gists?per_page=100', { headers });
+            if (!listRes.ok) throw new Error('拉取 Gist 列表失败: ' + listRes.status);
+            const list = await listRes.json();
+            const found = list.find(g => g.files && g.files[GIST_FILE]);
+            if (!found) throw new Error('未找到 ' + GIST_FILE);
+
+            const gistRes = await fetch('https://api.github.com/gists/' + found.id, { headers });
+            if (!gistRes.ok) throw new Error('读取 Gist 内容失败: ' + gistRes.status);
+            const gist = await gistRes.json();
+            const state = JSON.parse(gist.files[GIST_FILE].content);
+
+            // 3. 按小程序完全一致的逻辑计算待上课程
+            const pDate = s => { const [y, m, d] = s.split('-').map(Number); return new Date(Date.UTC(y, m - 1, d)); };
+            const fDate = d => d.toISOString().slice(0, 10);
+            const addDays = (s, n) => { const d = pDate(s); d.setUTCDate(d.getUTCDate() + n); return fDate(d); };
+            const wdOf = s => pDate(s).getUTCDay();
+
+            let done = 0, renew = 0;
+            const fixedUsed = new Set();
+            const extraPending = [];
+
+            (state.records || []).forEach(r => {
+              if (r.type === 'attended') done++;
+              else if (r.type === 'renew') renew += (Number(r.delta) || 0);
+              if ((r.type === 'attended' || r.type === 'leave' || r.type === 'rescheduled_out') && !r.originalDate) {
+                fixedUsed.add(r.date);
+              }
+              if (r.type === 'rescheduled_pending') {
+                extraPending.push({ date: r.date, type: '调课', note: r.note || '' });
+              }
+            });
+
+            const total = Math.max(0, state.baseTotal + renew);
+            const rem = Math.max(0, total - done);
+            const needAuto = Math.max(0, rem - extraPending.length);
+            const autoPending = [];
+
+            if (needAuto > 0 && Array.isArray(state.weekdays) && state.weekdays.length > 0) {
+              let cur = state.startDate || '2026-11-30', guard = 0;
+              while (autoPending.length < needAuto && guard < 1800) {
+                if (state.weekdays.includes(wdOf(cur)) && !fixedUsed.has(cur)) {
+                  autoPending.push({ date: cur, type: '固定课', note: '' });
+                }
+                cur = addDays(cur, 1);
+                guard++;
+              }
+            }
+
+            const upcoming = extraPending.concat(autoPending);
+            const todayPending = upcoming.filter(u => u.date === today);
+
+            // 4. 决定是否推送
+            let title = '', body = '';
+            if (todayPending.length > 0) {
+              title = '⏰ 今日课时签到提醒';
+              body = `今天（${today}）有 ${todayPending.length} 节课还未签到，当前剩余 ${rem} 节。点此打开小程序签到~`;
+            } else if (isManual) {
+              title = '✅ 课时提醒测试成功';
+              body = `今天（${today}）暂无待签课程，当前剩余 ${rem} 节。以后有课未签时我才会提醒你哦！`;
+            } else {
+              console.log(`今天（${today}）无待签课程，不发送提醒。`);
+              return;
+            }
+
+            // 5. 发送到所有配置的 Bark 设备
+            const urls = barkRaw.split(/[\n,，]+/).map(s => s.trim()).filter(Boolean);
+            for (const raw of urls) {
+              const m = raw.match(/^(https?:\/\/[^/]+\/[^/]+)/);
+              const base = m ? m[1] : raw.replace(/\/+$/, '');
+              const pushUrl = `${base}/${encodeURIComponent(title)}/${encodeURIComponent(body)}?url=${encodeURIComponent(APP_URL)}&group=${encodeURIComponent('课时签到')}`;
+              const r = await fetch(pushUrl);
+              console.log('Bark 推送状态:', r.status);
+            }
+          })().catch(err => {
+            console.error(err);
+            process.exit(1);
+          });
+          EOF
