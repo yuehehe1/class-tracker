@@ -223,6 +223,24 @@
       text-align: center;
     }
     .ledger-link:active { background: #f1f5f9; }
+    .fold-btn {
+      width: 100%;
+      margin-top: 10px;
+      padding: 10px 12px;
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      background: #fff;
+      color: var(--primary);
+      font-size: 12px;
+      font-weight: 600;
+      cursor: pointer;
+      font-family: inherit;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 4px;
+    }
+    .fold-btn:active { background: var(--primary-bg); }
 
     /* 今日/待补签动作区（主按钮更突出） */
     .actions-hero {
@@ -596,6 +614,7 @@
       let state = loadState();
       let syncCfg = loadSync();
       let activeTab = 'schedule';
+      let showMoreFuture = false;
       let pendingAction = null;
       const initToday = getLocalToday();
       let calY = Number(initToday.slice(0, 4));
@@ -742,15 +761,15 @@
           if ((a.time || '') !== (b.time || '')) return (a.time || '99:99').localeCompare(b.time || '99:99');
           return a.isAuto ? -1 : 1;
         });
-
-        const endDate = upcoming.length ? upcoming[upcoming.length - 1].date : (rem === 0 ? '已全部结课' : '未设固定日');
-
-        // 课表只聚焦「有用信息」：待补签、今日待上、未来待上（已上课自动归档至「明细」和「月历」）
+        // 课表只聚焦「有用信息」：待补签、今日待上、近7天排课、更远排课（默认折叠）
         const overdueList = upcoming.filter(function (u) { return diffDays(u.date, today) < 0; });
         const todayPending = upcoming.filter(function (u) { return diffDays(u.date, today) === 0; });
-        const futureUpcoming = upcoming.filter(function (u) {
+        const weekUpcoming = upcoming.filter(function (u) {
           const df = diffDays(u.date, today);
-          return df > 0 && df <= 30;
+          return df > 0 && df <= 7;
+        });
+        const laterUpcoming = upcoming.filter(function (u) {
+          return diffDays(u.date, today) > 7;
         });
         const todayDoneCount = state.records.filter(function (r) {
           return r.date === today && r.type === 'attended';
@@ -763,7 +782,7 @@
         });
         upcoming.forEach(function (u) { pushDay(u.date, u); });
 
-        return { today, total, done, rem, adj, endDate, upcoming, overdueList, todayPending, futureUpcoming, todayDoneCount, byDate };
+        return { today, total, done, rem, adj, endDate, upcoming, overdueList, todayPending, weekUpcoming, laterUpcoming, todayDoneCount, byDate };
       }
 
       function renderCard(item, today, compactMode) {
@@ -859,32 +878,32 @@
 
         // 2. 今日课程（置顶主卡）或今日已完成横幅
         if (d.todayPending.length > 0) {
-          html += `
-            <div class="sec-head">
-              <div class="sec-title">今日待上课</div>
-              <div class="sec-sub">记得按时签到</div>
-            </div>
-            <div class="list">${d.todayPending.map(function (it) { return renderCard(it, d.today, false); }).join('')}</div>`;
-        } else if (d.todayDoneCount > 0) {
-          html += `
-            <div class="done-banner">
-              <span>✅ 今日课程已完成签到</span>
-              <span style="opacity:0.8;">已记入明细</span>
-            </div>`;
-        }
-
-        // 3. 接下来要上的课（紧凑排版，去掉已上完的旧课）
-        const nextHtml = d.futureUpcoming.length
-          ? d.futureUpcoming.map(function (it) { return renderCard(it, d.today, true); }).join('')
-          : '<div class="empty">未来 30 天内暂无待上课程</div>';
+        // 3. 近 7 天排课（默认展开，一屏看完）
+        const weekHtml = d.weekUpcoming.length
+          ? d.weekUpcoming.map(function (it) { return renderCard(it, d.today, true); }).join('')
+          : `<div class="empty">${d.laterUpcoming.length ? '近 7 天暂无待上课程' : '暂无后续待上课程'}</div>`;
 
         html += `
           <div class="sec-head">
-            <div class="sec-title">后续排课</div>
-            <div class="sec-sub">剩余待上 ${d.upcoming.length} 节</div>
+            <div class="sec-title">近 7 天排课</div>
+            <div class="sec-sub">${d.weekUpcoming.length} 节 · 共待上 ${d.upcoming.length} 节</div>
           </div>
-          <div class="list">${nextHtml}</div>
-          <button type="button" class="ledger-link" data-action="tab" data-id="ledger">已上完的 ${d.done} 节课已自动收纳，点此查看明细 →</button>`;
+          <div class="list">${weekHtml}</div>`;
+
+        // 4. 超过 7 天的更远排课（默认折叠，点一下展开/收起）
+        if (d.laterUpcoming.length > 0) {
+          html += `
+            <button type="button" class="fold-btn" data-action="toggle-more-future">
+              ${showMoreFuture
+                ? `▴ 收起更远排课（${d.laterUpcoming.length} 节）`
+                : `▾ 展开更远排课（还有 ${d.laterUpcoming.length} 节）`}
+            </button>`;
+          if (showMoreFuture) {
+            html += `<div class="list" style="margin-top:9px;">${d.laterUpcoming.map(function (it) { return renderCard(it, d.today, true); }).join('')}</div>`;
+          }
+        }
+
+        html += `<button type="button" class="ledger-link" data-action="tab" data-id="ledger">已上完的 ${d.done} 节课已自动收纳，点此查看明细 →</button>`;
 
         main.innerHTML = html;
       }
@@ -1242,6 +1261,7 @@
 
         if (act === 'close-modal') return closeModal();
         if (act === 'tab') { activeTab = id; return render(); }
+        if (act === 'toggle-more-future') { showMoreFuture = !showMoreFuture; return render(); }
         if (act === 'cal-prev') { if (--calM < 0) { calM = 11; calY--; } return render(); }
         if (act === 'cal-next') { if (++calM > 11) { calM = 0; calY++; } return render(); }
         if (act === 'cal-sel') { selDate = id; return render(); }
